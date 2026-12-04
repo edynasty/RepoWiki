@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -71,16 +72,21 @@ func TestWorkpackEReadabilityParityConfinementAndSanitization(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	testenv.Write(t, dir, map[string]string{
+	files := map[string]string{
 		"large.go":     workpackEGoFile(401),
 		"huge.go":      huge,
 		"ignored.go":   workpackEGoFile(401),
 		".rwikiignore": "ignored.go\n",
-		"odd\nname.go": workpackEGoFile(401),
-		"tab\tname.go": workpackEGoFile(401),
-	})
+	}
+	if runtime.GOOS != "windows" {
+		files["odd\nname.go"] = workpackEGoFile(401)
+		files["tab\tname.go"] = workpackEGoFile(401)
+	}
+	testenv.Write(t, dir, files)
 	if err := os.Symlink(filepath.Join(outside, "secret.go"), filepath.Join(dir, "escape.go")); err != nil {
-		t.Skipf("symlinks unavailable: %v", err)
+		if runtime.GOOS != "windows" {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
 	}
 	root, err := fsx.Open(dir, nil, nil)
 	if err != nil {
@@ -107,9 +113,23 @@ func TestWorkpackEReadabilityParityConfinementAndSanitization(t *testing.T) {
 	}
 
 	// 3. E-04 path sanitization: newlines/tabs in filenames never split prompt lines.
-	oddHints := buildReadHints(root, []string{"odd\nname.go", "tab\tname.go"})
-	if len(oddHints) != 2 {
-		t.Fatalf("expected 2 hints for sanitized filenames, got %#v", oddHints)
+	var oddHints []FileHint
+	if runtime.GOOS != "windows" {
+		oddHints = buildReadHints(root, []string{"odd\nname.go", "tab\tname.go"})
+		if len(oddHints) != 2 {
+			t.Fatalf("expected 2 hints for sanitized filenames, got %#v", oddHints)
+		}
+	} else {
+		// Windows NTFS forbids control characters (\n, \t) in on-disk filenames:
+		// confirm buildReadHints omits them cleanly without error, and exercise
+		// FileHint.Format + TaskPrompt sanitization directly with synthetic paths.
+		if got := buildReadHints(root, []string{"odd\nname.go", "tab\tname.go"}); len(got) != 0 {
+			t.Fatalf("expected uncreatable Windows control-char paths to be omitted, got %#v", got)
+		}
+		oddHints = []FileHint{
+			{Path: "odd\nname.go", Lines: 401, Symbols: []SymbolSpan{{Name: "Verify", StartLine: 400, EndLine: 401, Exported: true}}},
+			{Path: "tab\tname.go", Lines: 401, Symbols: []SymbolSpan{{Name: "Verify", StartLine: 400, EndLine: 401, Exported: true}}},
+		}
 	}
 	for _, h := range oddHints {
 		formatted := h.Format()

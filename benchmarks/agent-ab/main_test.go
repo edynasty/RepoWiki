@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -177,8 +178,13 @@ func fakeAgents(t *testing.T, dir string) (binDir string) {
 	if err := os.MkdirAll(binDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeScript := func(name, body string) {
+	writeScript := func(name, unixBody, winBody string) {
 		p := filepath.Join(binDir, name)
+		body := unixBody
+		if runtime.GOOS == "windows" {
+			p += ".cmd"
+			body = winBody
+		}
 		if err := os.WriteFile(p, []byte(body), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -191,12 +197,25 @@ fi
 printf '%s\n' '{"type":"session","id":"s"}'
 printf '%s\n' '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"The answer is in src/main.go"}],"usage":{"input":10,"output":5,"cacheRead":2},"toolCalls":[{"name":"read","arguments":{"path":"src/main.go"}}]}}'
 printf '%s\n' '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"Final answer: The answer is in src/main.go"}],"usage":{"input":10,"output":5,"cacheRead":2},"toolCalls":[{"name":"read","arguments":{"path":"src/main.go"}}]}}'
+`, `@echo off
+if "%~1"=="auth" (
+  if "%~2"=="export" echo {}
+  exit /b 0
+)
+echo {"type":"session","id":"s"}
+echo {"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"The answer is in src/main.go"}],"usage":{"input":10,"output":5,"cacheRead":2},"toolCalls":[{"name":"read","arguments":{"path":"src/main.go"}}]}}
+echo {"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"Final answer: The answer is in src/main.go"}],"usage":{"input":10,"output":5,"cacheRead":2},"toolCalls":[{"name":"read","arguments":{"path":"src/main.go"}}]}}
 `)
 	writeScript("codex", `#!/bin/sh
 printf '%s\n' '{"type":"thread.started","thread_id":"t"}'
 printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"The answer is in src/main.go"}}'
 printf '%s\n' '{"type":"item.completed","item":{"type":"command_execution"}}'
 printf '%s\n' '{"type":"turn.completed","usage":{"input_tokens":12,"cached_input_tokens":3,"output_tokens":6}}'
+`, `@echo off
+echo {"type":"thread.started","thread_id":"t"}
+echo {"type":"item.completed","item":{"type":"agent_message","text":"The answer is in src/main.go"}}
+echo {"type":"item.completed","item":{"type":"command_execution"}}
+echo {"type":"turn.completed","usage":{"input_tokens":12,"cached_input_tokens":3,"output_tokens":6}}
 `)
 	writeScript("rwiki", `#!/bin/sh
 if [ "$1" = "skills" ]; then
@@ -206,6 +225,19 @@ if [ "$1" = "skills" ]; then
   exit 0
 fi
 exit 1
+`, `@echo off
+if "%~1"=="skills" (
+  if not exist "%HOME%\.agents\skills\rwiki" mkdir "%HOME%\.agents\skills\rwiki"
+  (
+    echo ---
+    echo name: rwiki
+    echo ---
+    echo Use the local knowledge base.
+  ) > "%HOME%\.agents\skills\rwiki\SKILL.md"
+  echo installed
+  exit /b 0
+)
+exit /b 1
 `)
 	return binDir
 }
@@ -228,7 +260,7 @@ func makeFixtureRepo(t *testing.T) (dir, sha string) {
 			t.Fatal(err)
 		}
 	}
-	gitEnv := append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
+	gitEnv := append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull)
 	run := func(args ...string) {
 		cmd := exec.Command("git", args...)
 		cmd.Dir = dir
@@ -251,7 +283,7 @@ func withEnv(env []string, key, value string) []string {
 	var out []string
 	for _, kv := range env {
 		k, _, _ := strings.Cut(kv, "=")
-		if k != key {
+		if !envKeyEqual(k, key) {
 			out = append(out, kv)
 		}
 	}
@@ -303,9 +335,13 @@ grading:
 	parentPath := binDir + string(os.PathListSeparator) + os.Getenv("PATH")
 	parent := withEnv(os.Environ(), "PATH", parentPath)
 	parent = withEnv(parent, "HOME", realHome)
+	rwikiBinName := "rwiki"
+	if runtime.GOOS == "windows" {
+		rwikiBinName = "rwiki.cmd"
+	}
 	cfg := runConfig{
 		RepoRoot: fixture, Commit: sha,
-		RwikiBin:   filepath.Join(binDir, "rwiki"),
+		RwikiBin:   filepath.Join(binDir, rwikiBinName),
 		OutputDir:  filepath.Join(tmp, "results"),
 		WorkRoot:   filepath.Join(tmp, "work"),
 		RealHome:   realHome,
@@ -508,7 +544,20 @@ func TestQuestionModeCleanWorktreeEnforcement(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Fake omp that answers correctly yet dirties a tracked file in question mode.
-	script := `#!/bin/sh
+	if runtime.GOOS == "windows" {
+		script := `@echo off
+if "%~1"=="auth" (
+  if "%~2"=="export" echo {}
+  exit /b 0
+)
+echo // dirty edit>> src\main.go
+echo {"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"The answer is in src/main.go"}],"usage":{"input":10,"output":5,"cacheRead":0}}}
+`
+		if err := os.WriteFile(filepath.Join(binDir, "omp.cmd"), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		script := `#!/bin/sh
 if [ "$1" = "auth" ]; then
   if [ "$2" = "export" ]; then printf '{}\n'; fi
   exit 0
@@ -516,8 +565,9 @@ fi
 printf '// dirty edit\n' >> src/main.go
 printf '%s\n' '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"The answer is in src/main.go"}],"usage":{"input":10,"output":5,"cacheRead":0}}}'
 `
-	if err := os.WriteFile(filepath.Join(binDir, "omp"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
+		if err := os.WriteFile(filepath.Join(binDir, "omp"), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	realHome := filepath.Join(tmp, "real-home")
 	if err := os.MkdirAll(realHome, 0o755); err != nil {

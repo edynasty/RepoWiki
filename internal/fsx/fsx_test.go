@@ -24,7 +24,7 @@ func TestClean(t *testing.T) {
 		{"./a/b", "a/b", true},
 		{"a/../b", "b", true},
 		{"a/", "a", true},
-		{"...", "...", true},
+		{"...", "...", !windowsNames},
 		{"C:x", "", false},
 		{"a\\b", "", false},
 		{"/abs/path", "", false},
@@ -60,7 +60,7 @@ func TestCleanWindowsAliases(t *testing.T) {
 	old := windowsNames
 	windowsNames = true
 	t.Cleanup(func() { windowsNames = old })
-	for _, p := range []string{"a.txt:stream", ".env.", "dir /x", "dir./x", "GIT~1/config", "PROGRA~2/x"} {
+	for _, p := range []string{"...", "a.txt:stream", ".env.", "dir /x", "dir./x", "GIT~1/config", "PROGRA~2/x"} {
 		if _, err := Clean(p); !errors.Is(err, ErrOutside) {
 			t.Errorf("Clean(%q) on Windows = %v, want ErrOutside", p, err)
 		}

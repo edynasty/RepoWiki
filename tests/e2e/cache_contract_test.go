@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -160,7 +161,31 @@ func TestCacheContractObservationLeavesStagedTransactionAndStateAlone(t *testing
 		}
 	}
 	if after := fingerprint(project, x.home); !reflect.DeepEqual(before, after) {
-		t.Fatal("observation changed repository or state with a staged transaction and missing state")
+		var diffs []string
+		relLabel := func(p string) string {
+			if r, err := filepath.Rel(project, p); err == nil && !strings.HasPrefix(r, "..") {
+				return "project/" + filepath.ToSlash(r)
+			}
+			if r, err := filepath.Rel(x.home, p); err == nil && !strings.HasPrefix(r, "..") {
+				return "state/" + filepath.ToSlash(r)
+			}
+			return "<other>"
+		}
+		for k, bv := range before {
+			av, ok := after[k]
+			if !ok {
+				diffs = append(diffs, fmt.Sprintf("DELETED %s (before=%s)", relLabel(k), bv))
+			} else if av != bv {
+				diffs = append(diffs, fmt.Sprintf("CHANGED %s\n  before=%s\n  after =%s", relLabel(k), bv, av))
+			}
+		}
+		for k, av := range after {
+			if _, ok := before[k]; !ok {
+				diffs = append(diffs, fmt.Sprintf("ADDED   %s (after=%s)", relLabel(k), av))
+			}
+		}
+		slices.Sort(diffs)
+		t.Fatalf("observation changed repository or state with a staged transaction and missing state:\n%s", strings.Join(diffs, "\n"))
 	}
 
 	// With a writer holding the lock alongside a terminal event, history

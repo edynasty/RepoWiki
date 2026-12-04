@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 )
@@ -62,14 +63,46 @@ var replacedEnv = map[string]bool{
 	"CLAUDE_CONFIG_DIR": true,
 }
 
+func envKeyEqual(a, b string) bool {
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
+}
+
+func isReplacedEnvKey(k string) bool {
+	if runtime.GOOS == "windows" {
+		u := strings.ToUpper(k)
+		if u == "USERPROFILE" || u == "TMP" || u == "TEMP" {
+			return true
+		}
+		return replacedEnv[u]
+	}
+	return replacedEnv[k]
+}
+
+func hasExtraEnvKey(extra map[string]string, k string) bool {
+	if _, ok := extra[k]; ok {
+		return true
+	}
+	if runtime.GOOS == "windows" {
+		for ek := range extra {
+			if strings.EqualFold(ek, k) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func buildRunEnv(parent []string, p envPaths, extra map[string]string, path string) (env []string, summary []string) {
 	seen := map[string]bool{}
 	for _, kv := range parent {
 		k, _, _ := strings.Cut(kv, "=")
-		if replacedEnv[k] {
+		if isReplacedEnvKey(k) {
 			continue
 		}
-		if _, ok := extra[k]; ok {
+		if hasExtraEnvKey(extra, k) {
 			continue
 		}
 		env = append(env, kv)
@@ -83,6 +116,11 @@ func buildRunEnv(parent []string, p envPaths, extra map[string]string, path stri
 		summary = append(summary, k+"="+v)
 	}
 	add("HOME", p.Home)
+	if runtime.GOOS == "windows" {
+		add("USERPROFILE", p.Home)
+		add("TMP", p.Tmp)
+		add("TEMP", p.Tmp)
+	}
 	add("XDG_CONFIG_HOME", p.Config)
 	add("XDG_STATE_HOME", p.State)
 	add("XDG_CACHE_HOME", p.Cache)
@@ -139,13 +177,18 @@ func withoutRwiki(parent []string, shadowRoot string) (string, []string, error) 
 			return "", nil, err
 		}
 		for _, e := range entries {
-			if e.Name() == "rwiki" || e.IsDir() {
+			if isRwikiExecutableName(e.Name()) || e.IsDir() {
 				continue
 			}
 			target := filepath.Join(dir, e.Name())
 			link := filepath.Join(shadow, e.Name())
 			if err := os.Symlink(target, link); err != nil && !os.IsExist(err) {
-				return "", nil, err
+				if runtime.GOOS != "windows" {
+					return "", nil, err
+				}
+				if cerr := copyFile(target, link, 0o755); cerr != nil {
+					return "", nil, cerr
+				}
 			}
 		}
 		kept = append(kept, shadow)
@@ -154,7 +197,32 @@ func withoutRwiki(parent []string, shadowRoot string) (string, []string, error) 
 	return strings.Join(kept, string(os.PathListSeparator)), shadowed, nil
 }
 
+func isRwikiExecutableName(name string) bool {
+	if runtime.GOOS == "windows" {
+		switch strings.ToLower(name) {
+		case "rwiki", "rwiki.exe", "rwiki.cmd", "rwiki.bat":
+			return true
+		}
+		return false
+	}
+	return name == "rwiki"
+}
+
 func findExecutable(dir, name string) (string, error) {
+	if runtime.GOOS == "windows" {
+		candidates := []string{name}
+		if filepath.Ext(name) == "" {
+			candidates = append(candidates, name+".exe", name+".cmd", name+".bat")
+		}
+		for _, cand := range candidates {
+			p := filepath.Join(dir, cand)
+			info, err := os.Stat(p)
+			if err == nil && !info.IsDir() {
+				return p, nil
+			}
+		}
+		return "", fmt.Errorf("%s not found in %s", name, dir)
+	}
 	p := filepath.Join(dir, name)
 	info, err := os.Stat(p)
 	if err != nil {
@@ -183,7 +251,7 @@ func lookupInPath(path, name string) (string, error) {
 func envValue(parent []string, key string) string {
 	for _, kv := range parent {
 		k, v, ok := strings.Cut(kv, "=")
-		if ok && k == key {
+		if ok && envKeyEqual(k, key) {
 			return v
 		}
 	}
@@ -204,8 +272,8 @@ func copyFixture(ctx context.Context, repo, commit, dest string) error {
 		return fmt.Errorf("git archive %s: %v: %s", commit, err, out)
 	}
 	defer os.Remove(archive)
-	if out, err := exec.CommandContext(ctx, "tar", "-xf", archive, "-C", dest).CombinedOutput(); err != nil {
-		return fmt.Errorf("tar -xf: %v: %s", err, out)
+	if err := extractTar(archive, dest); err != nil {
+		return fmt.Errorf("extract fixture tar: %w", err)
 	}
 	return nil
 }
@@ -306,7 +374,15 @@ func setupCondition(ctx context.Context, condition string, t Task, p envPaths, e
 	if err != nil {
 		return iso, skill, err
 	}
-	dstBin := filepath.Join(p.BinDir, "rwiki")
+	dstName := "rwiki"
+	if runtime.GOOS == "windows" {
+		if ext := filepath.Ext(rwikiBin); ext != "" {
+			dstName += ext
+		} else {
+			dstName += ".exe"
+		}
+	}
+	dstBin := filepath.Join(p.BinDir, dstName)
 	if err := os.WriteFile(dstBin, data, 0o755); err != nil {
 		return iso, skill, err
 	}

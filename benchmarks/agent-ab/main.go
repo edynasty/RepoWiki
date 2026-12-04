@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -230,10 +231,14 @@ func ensureRwikiBinary(ctx context.Context, cfg *runConfig) (string, error) {
 		return "", fmt.Errorf("git archive for rwiki build: %v: %s", err, out)
 	}
 	defer os.Remove(archive)
-	if out, err := exec.CommandContext(ctx, "tar", "-xf", archive, "-C", src).CombinedOutput(); err != nil {
-		return "", fmt.Errorf("extract rwiki source: %v: %s", err, out)
+	if err := extractTar(archive, src); err != nil {
+		return "", fmt.Errorf("extract rwiki source: %w", err)
 	}
-	bin := filepath.Join(cfg.WorkRoot, "rwiki-bin", "rwiki")
+	binName := "rwiki"
+	if runtime.GOOS == "windows" {
+		binName = "rwiki.exe"
+	}
+	bin := filepath.Join(cfg.WorkRoot, "rwiki-bin", binName)
 	if err := os.MkdirAll(filepath.Dir(bin), 0o755); err != nil {
 		return "", err
 	}

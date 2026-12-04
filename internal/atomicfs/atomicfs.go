@@ -15,7 +15,7 @@ import (
 )
 
 // WriteFile writes data to a temporary file in the target directory, syncs
-// it and renames it over path. Parent directories are created.
+// it and atomically replaces path. Parent directories are created.
 func WriteFile(path string, data []byte, perm os.FileMode) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -45,26 +45,19 @@ func WriteFile(path string, data []byte, perm os.FileMode) error {
 	if err := os.Chmod(tmp, perm); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := replaceFile(tmp, path); err != nil {
 		return err
 	}
 	ok = true
 	return SyncDir(dir)
 }
 
-// SyncDir flushes a directory entry change (a rename) to disk. It is a no-op
-// on Windows, where directories cannot be opened for sync.
+// SyncDir flushes a directory entry change (a rename) to disk on Unix.
+// On Windows, directories cannot be opened for POSIX fsync; SyncDir verifies
+// that dir exists and is a directory without claiming directory-fsync
+// durability guarantees.
 func SyncDir(dir string) error {
-	if runtime.GOOS == "windows" {
-		return nil
-	}
-	d, err := os.Open(dir)
-	if err != nil {
-		return err
-	}
-	defer d.Close()
-	_ = d.Sync() // some filesystems reject fsync on directories
-	return nil
+	return syncDir(dir)
 }
 
 // SyncRoot flushes a pinned *os.Root directory handle (best-effort; no-op on
@@ -143,7 +136,7 @@ func WriteFileInRoot(root *os.Root, base string, data []byte, perm os.FileMode) 
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if err := root.Rename(tmp, base); err != nil {
+	if err := replaceFileInRoot(root, tmp, base); err != nil {
 		return err
 	}
 	ok = true

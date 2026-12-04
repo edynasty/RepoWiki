@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -113,17 +114,23 @@ func TestHeadBranchAndCommits(t *testing.T) {
 }
 
 func TestListFiles(t *testing.T) {
-	dir, r := repo(t, map[string]string{
-		"README.md":       "readme",
-		"with space.txt":  "space",
-		"unicode-é.txt":   "unicode",
-		"line\nbreak.txt": "newline",
-		"sub/deep/x.txt":  "deep",
-		"build/out.bin":   "ignored?",
-		".gitignore":      "build/\n",
-	})
-	// Rename the newline file into place (the map key above works on Linux and
-	// macOS file systems; git stores the name verbatim either way).
+	fixture := map[string]string{
+		"README.md":      "readme",
+		"with space.txt": "space",
+		"unicode-é.txt":  "unicode",
+		"sub/deep/x.txt": "deep",
+		"build/out.bin":  "ignored?",
+		".gitignore":     "build/\n",
+	}
+	wantFiles := []string{"README.md", "with space.txt", "unicode-é.txt", "sub/deep/x.txt", "new.txt"}
+	// NTFS forbids ASCII control characters (0x00-0x1F, including LF) in
+	// filenames; keep the on-disk newline-filename integration test on Unix
+	// and verify NUL-delimited parser handling on all OSes in parse_test.go.
+	if runtime.GOOS != "windows" {
+		fixture["line\nbreak.txt"] = "newline"
+		wantFiles = append(wantFiles, "line\nbreak.txt")
+	}
+	dir, r := repo(t, fixture)
 	if err := os.WriteFile(filepath.Join(dir, "new.txt"), []byte("untracked"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +146,7 @@ func TestListFiles(t *testing.T) {
 		}
 		seen[f] = true
 	}
-	for _, want := range []string{"README.md", "with space.txt", "unicode-é.txt", "line\nbreak.txt", "sub/deep/x.txt", "new.txt"} {
+	for _, want := range wantFiles {
 		if !seen[want] {
 			t.Errorf("ListFiles missing %q (got %q)", want, files)
 		}
@@ -266,11 +273,18 @@ func TestStatusPorcelain(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, "deleted.txt")); err != nil {
 		t.Fatal(err)
 	}
-	testenv.Write(t, dir, map[string]string{
+	untracked := map[string]string{
 		"untracked file.txt":    "u",
-		"line\nbreak.txt":       "n",
 		"unicode-é changed.txt": "x",
-	})
+	}
+	wantStatus := []string{"modified.txt", "deleted.txt", "untracked file.txt", "unicode-é changed.txt"}
+	// NTFS forbids LF in filenames; NUL-delimited porcelain parsing for
+	// control characters is also verified cross-platform in parse_test.go.
+	if runtime.GOOS != "windows" {
+		untracked["line\nbreak.txt"] = "n"
+		wantStatus = append(wantStatus, "line\nbreak.txt")
+	}
+	testenv.Write(t, dir, untracked)
 	changes, err := r.Status(ctx)
 	if err != nil {
 		t.Fatalf("Status: %v", err)
@@ -279,7 +293,7 @@ func TestStatusPorcelain(t *testing.T) {
 	for _, c := range changes {
 		got[c.Path] = c.Status
 	}
-	for _, want := range []string{"modified.txt", "deleted.txt", "untracked file.txt", "line\nbreak.txt", "unicode-é changed.txt"} {
+	for _, want := range wantStatus {
 		if _, ok := got[want]; !ok {
 			t.Errorf("Status missing %q (got %+v)", want, changes)
 		}

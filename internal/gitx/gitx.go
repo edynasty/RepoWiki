@@ -440,6 +440,10 @@ func (r *Repo) Status(ctx context.Context) ([]Change, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parsePorcelainStatus(out), nil
+}
+
+func parsePorcelainStatus(out string) []Change {
 	parts := splitZ(out)
 	var changes []Change
 	for _, p := range parts {
@@ -462,7 +466,7 @@ func (r *Repo) Status(ctx context.Context) ([]Change, error) {
 		}
 		changes = append(changes, c)
 	}
-	return changes, nil
+	return changes
 }
 
 // ShowFile returns a file's content at a commit.

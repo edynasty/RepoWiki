@@ -2,12 +2,46 @@ package atomicfs
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
 )
+
+func TestMain(m *testing.M) {
+	if target := os.Getenv("RWIKI_ATOMICFS_READER"); target != "" {
+		oldData := strings.Repeat("o", 4096)
+		newData := strings.Repeat("n", 4096) + "!"
+		stopFile := os.Getenv("RWIKI_ATOMICFS_STOP")
+		reads := 0
+		for {
+			if stopFile != "" {
+				if _, err := os.Stat(stopFile); err == nil && reads >= 10 {
+					os.Exit(0)
+				}
+			}
+			data, err := os.ReadFile(target)
+			if err != nil {
+				if errors.Is(err, os.ErrNotExist) {
+					continue
+				}
+				fmt.Fprintf(os.Stderr, "reader error: %v\n", err)
+				os.Exit(2)
+			}
+			s := string(data)
+			if s != oldData && s != newData {
+				fmt.Fprintf(os.Stderr, "partial read (%d bytes)\n", len(s))
+				os.Exit(3)
+			}
+			reads++
+		}
+	}
+	os.Exit(m.Run())
+}
 
 func tempFiles(t *testing.T, dir string) []string {
 	t.Helper()
@@ -34,8 +68,12 @@ func TestWriteFileCreatesAndReplaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0o600 {
-		t.Errorf("mode = %v, want 0600", info.Mode().Perm())
+	if runtime.GOOS != "windows" {
+		if info.Mode().Perm() != 0o600 {
+			t.Errorf("mode = %v, want 0600", info.Mode().Perm())
+		}
+	} else if !info.Mode().IsRegular() || info.Mode().Perm()&0o600 != 0o600 {
+		t.Errorf("windows mode = %v, want regular readable/writable file", info.Mode())
 	}
 	if got := tempFiles(t, filepath.Dir(target)); len(got) != 0 {
 		t.Errorf("temporary files left behind: %v", got)
@@ -47,8 +85,12 @@ func TestWriteFileCreatesAndReplaces(t *testing.T) {
 	if err != nil || string(data) != "second, longer" {
 		t.Errorf("content = %q, %v", data, err)
 	}
-	if info, _ := os.Stat(target); info.Mode().Perm() != 0o644 {
-		t.Errorf("mode after overwrite = %v, want 0644", info.Mode().Perm())
+	if info, _ := os.Stat(target); runtime.GOOS != "windows" {
+		if info.Mode().Perm() != 0o644 {
+			t.Errorf("mode after overwrite = %v, want 0644", info.Mode().Perm())
+		}
+	} else if !info.Mode().IsRegular() || info.Mode().Perm()&0o600 != 0o600 {
+		t.Errorf("windows mode after overwrite = %v, want regular readable/writable file", info.Mode())
 	}
 	if got := tempFiles(t, filepath.Dir(target)); len(got) != 0 {
 		t.Errorf("temporary files left behind after overwrite: %v", got)
@@ -93,6 +135,15 @@ func TestSyncDir(t *testing.T) {
 	}
 	if err := SyncDir(filepath.Join(dir, "missing")); err == nil {
 		t.Error("SyncDir(missing) succeeded")
+	}
+	file := filepath.Join(dir, "regular.txt")
+	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" {
+		if err := SyncDir(file); err == nil {
+			t.Error("SyncDir(regular file) succeeded on Windows")
+		}
 	}
 }
 
@@ -147,5 +198,77 @@ func TestReadersNeverSeePartialContent(t *testing.T) {
 				t.Fatalf("reader saw %d bytes that are neither version", len(s))
 			}
 		}
+	}
+}
+
+func TestCrossProcessAtomicReplaceUnderConcurrentReaders(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Skipf("cannot locate test binary: %v", err)
+	}
+	dir := t.TempDir()
+	target := filepath.Join(dir, "shared.txt")
+	stopFile := filepath.Join(dir, "stop")
+	oldData := strings.Repeat("o", 4096)
+	newData := strings.Repeat("n", 4096) + "!"
+	if err := WriteFile(target, []byte(oldData), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.Command(self)
+	cmd.Env = append(os.Environ(), "RWIKI_ATOMICFS_READER="+target, "RWIKI_ATOMICFS_STOP="+stopFile)
+	outPipe, err := cmd.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start reader process: %v", err)
+	}
+	done := make(chan error, 1)
+	var stderrBuf strings.Builder
+	go func() {
+		buf := make([]byte, 4096)
+		for {
+			n, rerr := outPipe.Read(buf)
+			if n > 0 {
+				stderrBuf.Write(buf[:n])
+			}
+			if rerr != nil {
+				break
+			}
+		}
+		done <- cmd.Wait()
+	}()
+
+	// Exercise both WriteFile and WriteFileInRoot under active cross-process reads.
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		_ = cmd.Process.Kill()
+		t.Fatal(err)
+	}
+	defer root.Close()
+	for i := range 20 {
+		data := []byte(newData)
+		if i%2 == 0 {
+			data = []byte(oldData)
+		}
+		if err := WriteFile(target, data, 0o644); err != nil {
+			_ = cmd.Process.Kill()
+			t.Fatalf("WriteFile iteration %d: %v", i, err)
+		}
+		if err := WriteFileInRoot(root, "shared.txt", data, 0o644); err != nil {
+			_ = cmd.Process.Kill()
+			t.Fatalf("WriteFileInRoot iteration %d: %v", i, err)
+		}
+	}
+	if err := os.WriteFile(stopFile, []byte("done"), 0o644); err != nil {
+		_ = cmd.Process.Kill()
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("cross-process reader failed: %v\nstderr: %s", err, stderrBuf.String())
+	}
+	if got := tempFiles(t, dir); len(got) != 0 {
+		t.Errorf("temporary files left behind: %v", got)
 	}
 }

@@ -13,9 +13,25 @@ import (
 
 func TestMain(m *testing.M) {
 	if p := os.Getenv("RWIKI_FLOCK_CHILD"); p != "" {
-		if _, err := Acquire(p, 2*time.Second); err != nil {
+		l, err := Acquire(p, 2*time.Second)
+		if err != nil {
 			fmt.Fprintf(os.Stderr, "child acquire: %v\n", err)
 			os.Exit(2)
+		}
+		if payload := os.Getenv("RWIKI_FLOCK_PAYLOAD"); payload != "" {
+			if err := l.File().Truncate(0); err != nil {
+				fmt.Fprintf(os.Stderr, "child truncate: %v\n", err)
+				os.Exit(3)
+			}
+			if _, err := l.File().Seek(0, 0); err != nil {
+				fmt.Fprintf(os.Stderr, "child seek: %v\n", err)
+				os.Exit(3)
+			}
+			if _, err := l.File().WriteString(payload); err != nil {
+				fmt.Fprintf(os.Stderr, "child write: %v\n", err)
+				os.Exit(3)
+			}
+			_ = l.File().Sync()
 		}
 		fmt.Println("locked")
 		os.Stdout.Sync()
@@ -69,8 +85,9 @@ func TestLockReleasedOnHolderDeath(t *testing.T) {
 	if err != nil {
 		t.Skipf("cannot locate the test binary: %v", err)
 	}
+	const payload = "pid 42 run 20261204T000000Z-crossproc generate started 2026-12-04T00:00:00Z\n"
 	cmd := exec.Command(self)
-	cmd.Env = append(os.Environ(), "RWIKI_FLOCK_CHILD="+path)
+	cmd.Env = append(os.Environ(), "RWIKI_FLOCK_CHILD="+path, "RWIKI_FLOCK_PAYLOAD="+payload)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -91,8 +108,30 @@ func TestLockReleasedOnHolderDeath(t *testing.T) {
 	if err != nil || line != "locked\n" {
 		t.Fatalf("child did not report the lock: %q, %v", line, err)
 	}
+	// Cross-process mutual exclusion must hold while the child is alive.
 	if _, ok, err := TryLock(path); err != nil || ok {
 		t.Fatalf("parent acquired a lock held by another process: %v, %v", ok, err)
+	}
+	// Read-only probe and header metadata read must both succeed while the
+	// child holds the lock (critical on Windows where LockFileEx is mandatory).
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		t.Fatalf("OpenRoot: %v", err)
+	}
+	defer root.Close()
+	held, err := HeldInRoot(root, filepath.Base(path))
+	if err != nil || !held {
+		t.Fatalf("HeldInRoot while child holds lock = %v, %v; want true, nil", held, err)
+	}
+	if _, ok, err := TryLockInRoot(root, filepath.Base(path)); err != nil || ok {
+		t.Fatalf("TryLockInRoot while child holds lock = %v, %v; want false, nil", ok, err)
+	}
+	gotPayload, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read lock metadata while child holds lock: %v", err)
+	}
+	if string(gotPayload) != payload {
+		t.Fatalf("lock metadata = %q, want %q", string(gotPayload), payload)
 	}
 	if err := cmd.Process.Kill(); err != nil {
 		t.Fatalf("kill: %v", err)
@@ -102,13 +141,19 @@ func TestLockReleasedOnHolderDeath(t *testing.T) {
 
 	deadline := time.Now().Add(2 * time.Second)
 	for {
-		l, ok, err := TryLock(path)
-		if err != nil {
-			t.Fatalf("TryLock after holder died: %v", err)
+		held, herr := HeldInRoot(root, filepath.Base(path))
+		if herr != nil {
+			t.Fatalf("HeldInRoot after holder died: %v", herr)
 		}
-		if ok {
-			l.Unlock()
-			return
+		if !held {
+			l, ok, err := TryLock(path)
+			if err != nil {
+				t.Fatalf("TryLock after holder died: %v", err)
+			}
+			if ok {
+				l.Unlock()
+				return
+			}
 		}
 		if time.Now().After(deadline) {
 			t.Fatal("the lock was not released when its holder died")

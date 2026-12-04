@@ -179,10 +179,7 @@ func TestWorkTreeFingerprintResolvesHooksPathScopes(t *testing.T) {
 		hook := filepath.Join(hooks, "pre-commit")
 		rc03WriteHook(t, hook, "#!/bin/sh\nexit 0\n", 0o755)
 		global := filepath.Join(t.TempDir(), "gitconfig")
-		body := "[core]\n\thooksPath = " + hooks + "\n"
-		if err := os.WriteFile(global, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		testenv.Git(t, dir, "config", "--file", global, "core.hooksPath", hooks)
 		t.Setenv("GIT_CONFIG_GLOBAL", global)
 		e := testenv.Open(t, dir)
 		fp := rc03Fingerprint(t, e)
