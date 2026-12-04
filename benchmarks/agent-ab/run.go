@@ -73,7 +73,7 @@ func envKeyEqual(a, b string) bool {
 func isReplacedEnvKey(k string) bool {
 	if runtime.GOOS == "windows" {
 		u := strings.ToUpper(k)
-		if u == "USERPROFILE" || u == "TMP" || u == "TEMP" {
+		if u == "USERPROFILE" || u == "APPDATA" || u == "LOCALAPPDATA" || u == "TMP" || u == "TEMP" {
 			return true
 		}
 		return replacedEnv[u]
@@ -118,6 +118,8 @@ func buildRunEnv(parent []string, p envPaths, extra map[string]string, path stri
 	add("HOME", p.Home)
 	if runtime.GOOS == "windows" {
 		add("USERPROFILE", p.Home)
+		add("APPDATA", p.Config)
+		add("LOCALAPPDATA", p.Cache)
 		add("TMP", p.Tmp)
 		add("TEMP", p.Tmp)
 	}
@@ -135,16 +137,45 @@ func buildRunEnv(parent []string, p envPaths, extra map[string]string, path stri
 	return env, summary
 }
 
+// windowsPathExts resolves the effective Windows PATHEXT extension list from
+// env (falling back to Windows' standard default when unset).
+func windowsPathExts(env []string) []string {
+	raw := envValue(env, "PATHEXT")
+	if strings.TrimSpace(raw) == "" {
+		return []string{".com", ".exe", ".bat", ".cmd"}
+	}
+	seen := map[string]bool{}
+	var exts []string
+	for _, part := range strings.Split(raw, ";") {
+		ext := strings.ToLower(strings.TrimSpace(part))
+		if ext == "" {
+			continue
+		}
+		if !strings.HasPrefix(ext, ".") {
+			ext = "." + ext
+		}
+		if !seen[ext] {
+			seen[ext] = true
+			exts = append(exts, ext)
+		}
+	}
+	if len(exts) == 0 {
+		return []string{".com", ".exe", ".bat", ".cmd"}
+	}
+	return exts
+}
+
 // sanitizePath reports PATH entries that contain an `rwiki` executable. It
 // is used by --dry-run (where no file system is created).
 func sanitizePath(parent []string) (string, []string) {
 	path := envValue(parent, "PATH")
+	exts := windowsPathExts(parent)
 	var kept, removed []string
 	for _, dir := range filepath.SplitList(path) {
 		if dir == "" {
 			continue
 		}
-		if _, err := findExecutable(dir, "rwiki"); err == nil {
+		if _, err := findExecutableWithExts(dir, "rwiki", exts, runtime.GOOS == "windows"); err == nil {
 			removed = append(removed, dir)
 			continue
 		}
@@ -159,12 +190,14 @@ func sanitizePath(parent []string) (string, []string) {
 // agent CLI or Go toolchain that lives in the same directory.
 func withoutRwiki(parent []string, shadowRoot string) (string, []string, error) {
 	path := envValue(parent, "PATH")
+	exts := windowsPathExts(parent)
+	isWin := runtime.GOOS == "windows"
 	var kept, shadowed []string
 	for i, dir := range filepath.SplitList(path) {
 		if dir == "" {
 			continue
 		}
-		if _, err := findExecutable(dir, "rwiki"); err != nil {
+		if _, err := findExecutableWithExts(dir, "rwiki", exts, isWin); err != nil {
 			kept = append(kept, dir)
 			continue
 		}
@@ -177,13 +210,13 @@ func withoutRwiki(parent []string, shadowRoot string) (string, []string, error) 
 			return "", nil, err
 		}
 		for _, e := range entries {
-			if isRwikiExecutableName(e.Name()) || e.IsDir() {
+			if isRwikiExecutableName(e.Name(), exts, isWin) || e.IsDir() {
 				continue
 			}
 			target := filepath.Join(dir, e.Name())
 			link := filepath.Join(shadow, e.Name())
 			if err := os.Symlink(target, link); err != nil && !os.IsExist(err) {
-				if runtime.GOOS != "windows" {
+				if !isWin {
 					return "", nil, err
 				}
 				if cerr := copyFile(target, link, 0o755); cerr != nil {
@@ -197,22 +230,33 @@ func withoutRwiki(parent []string, shadowRoot string) (string, []string, error) 
 	return strings.Join(kept, string(os.PathListSeparator)), shadowed, nil
 }
 
-func isRwikiExecutableName(name string) bool {
-	if runtime.GOOS == "windows" {
-		switch strings.ToLower(name) {
-		case "rwiki", "rwiki.exe", "rwiki.cmd", "rwiki.bat":
+func isRwikiExecutableName(name string, exts []string, isWin bool) bool {
+	if !isWin {
+		return name == "rwiki"
+	}
+	lower := strings.ToLower(name)
+	if lower == "rwiki" {
+		return true
+	}
+	for _, ext := range exts {
+		if lower == "rwiki"+ext {
 			return true
 		}
-		return false
 	}
-	return name == "rwiki"
+	return false
 }
 
 func findExecutable(dir, name string) (string, error) {
-	if runtime.GOOS == "windows" {
+	return findExecutableWithExts(dir, name, windowsPathExts(os.Environ()), runtime.GOOS == "windows")
+}
+
+func findExecutableWithExts(dir, name string, exts []string, isWin bool) (string, error) {
+	if isWin {
 		candidates := []string{name}
 		if filepath.Ext(name) == "" {
-			candidates = append(candidates, name+".exe", name+".cmd", name+".bat")
+			for _, ext := range exts {
+				candidates = append(candidates, name+ext)
+			}
 		}
 		for _, cand := range candidates {
 			p := filepath.Join(dir, cand)
@@ -237,11 +281,17 @@ func findExecutable(dir, name string) (string, error) {
 // lookupInPath resolves name against the child's PATH using absolute
 // directories (exec.LookPath would use the harness process PATH instead).
 func lookupInPath(path, name string) (string, error) {
+	return lookupInPathWithEnv(os.Environ(), path, name)
+}
+
+func lookupInPathWithEnv(env []string, path, name string) (string, error) {
+	exts := windowsPathExts(env)
+	isWin := runtime.GOOS == "windows"
 	for _, dir := range filepath.SplitList(path) {
 		if dir == "" {
 			continue
 		}
-		if p, err := findExecutable(dir, name); err == nil {
+		if p, err := findExecutableWithExts(dir, name, exts, isWin); err == nil {
 			return p, nil
 		}
 	}
@@ -361,7 +411,7 @@ func setupCondition(ctx context.Context, condition string, t Task, p envPaths, e
 		for _, d := range []string{filepath.Join(p.Home, ".agents", "skills"), filepath.Join(p.Home, ".codex", "skills")} {
 			_ = os.RemoveAll(d)
 		}
-		iso.RwikiOnPath = pathHasRwiki(envValue(env, "PATH"), "rwiki")
+		iso.RwikiOnPath = pathHasRwikiWithEnv(env, envValue(env, "PATH"), "rwiki")
 		iso.SkillFiles = findSkillFiles(p.Home)
 		return iso, skill, nil
 	}
@@ -386,7 +436,7 @@ func setupCondition(ctx context.Context, condition string, t Task, p envPaths, e
 	if err := os.WriteFile(dstBin, data, 0o755); err != nil {
 		return iso, skill, err
 	}
-	iso.RwikiOnPath = pathHasRwiki(envValue(env, "PATH"), "rwiki")
+	iso.RwikiOnPath = pathHasRwikiWithEnv(env, envValue(env, "PATH"), "rwiki")
 	argv := []string{dstBin, "skills", "install", "--agent", agentName}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = p.Workspace
@@ -407,8 +457,14 @@ func setupCondition(ctx context.Context, condition string, t Task, p envPaths, e
 }
 
 func pathHasRwiki(path, name string) bool {
+	return pathHasRwikiWithEnv(os.Environ(), path, name)
+}
+
+func pathHasRwikiWithEnv(env []string, path, name string) bool {
+	exts := windowsPathExts(env)
+	isWin := runtime.GOOS == "windows"
 	for _, dir := range filepath.SplitList(path) {
-		if _, err := findExecutable(dir, name); err == nil {
+		if _, err := findExecutableWithExts(dir, name, exts, isWin); err == nil {
 			return true
 		}
 	}
@@ -480,7 +536,7 @@ func runAuthCommand(ctx context.Context, c authCommand, p envPaths, realEnv, iso
 		env = realEnv
 		path = envValue(realEnv, "PATH")
 	}
-	bin, err := lookupInPath(path, c.Argv[0])
+	bin, err := lookupInPathWithEnv(env, path, c.Argv[0])
 	if err != nil {
 		step.Status = "failed"
 		step.Output = err.Error()

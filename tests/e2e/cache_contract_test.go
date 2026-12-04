@@ -132,11 +132,11 @@ func TestCacheContractObservationLeavesStagedTransactionAndStateAlone(t *testing
 				if err != nil {
 					return err
 				}
-				// Use os.Lstat rather than d.Info(): on Windows NTFS, WalkDir's
-				// FindFirstFile/FindNextFile directory entries can return stale
-				// cached parent-index timestamps for freshly mutated directories
-				// until a subsequent open/stat flushes them, whereas os.Lstat
-				// queries GetFileAttributesEx (live MFT metadata) immediately.
+				// Use os.Lstat rather than d.Info(): on Windows NTFS, directory
+				// enumeration (GetFileInformationByHandleEx) can return cached
+				// parent-index timestamps for freshly mutated subdirectories until
+				// a subsequent open/stat flushes them, whereas os.Lstat queries
+				// GetFileAttributesEx (live MFT metadata) immediately.
 				info, err := os.Lstat(p)
 				if err != nil {
 					return err

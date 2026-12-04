@@ -123,7 +123,7 @@ func executeRun(ctx context.Context, cfg runConfig, t Task, condition string, re
 	}
 
 	// 7. Build argv.
-	bin, err := lookupInPath(envValue(env, "PATH"), ad.Name())
+	bin, err := lookupInPathWithEnv(env, envValue(env, "PATH"), ad.Name())
 	if err != nil {
 		return fail(err)
 	}

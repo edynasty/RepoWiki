@@ -8,32 +8,13 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
-	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
-const (
-	// Win32 FILE_INFO_BY_HANDLE_CLASS FileRenameInfoEx (Windows 10 1809+).
-	fileRenameInfoEx = 22
-	// FILE_RENAME_FLAG_REPLACE_IF_EXISTS | FILE_RENAME_FLAG_POSIX_SEMANTICS.
-	fileRenameFlagReplaceIfExists = 0x00000001
-	fileRenameFlagPOSIXSemantics  = 0x00000002
-
-	windowsReplaceMaxAttempts = 12
-)
-
-// fileRenameInfo mirrors the Win32 FILE_RENAME_INFO header used by
-// SetFileInformationByHandle(FileRenameInfoEx). On 64-bit Windows, Go aligns
-// RootDirectory (windows.Handle = uintptr) to an 8-byte boundary after Flags,
-// matching the C union { BOOLEAN ReplaceIfExists; DWORD Flags; } layout.
-type fileRenameInfo struct {
-	Flags          uint32
-	RootDirectory  windows.Handle
-	FileNameLength uint32
-	FileName       [1]uint16
-}
+const windowsReplaceMaxAttempts = 12
 
 // syncDir validates that dir exists and is a directory on Windows. Windows
 // does not provide POSIX directory fsync semantics; callers must not rely on
@@ -55,61 +36,55 @@ func syncDir(dir string) error {
 // replaceFile atomically replaces path with tmp on Windows without ever
 // deleting path first or overwriting path in place.
 //
-// It prefers Win32 FileRenameInfoEx with FILE_RENAME_FLAG_POSIX_SEMANTICS so
-// concurrent readers that opened path with FILE_SHARE_DELETE (including Go's
-// os.OpenRoot / root.ReadFile used across RepoWiki) continue reading the
-// complete old file with zero sharing errors while new readers immediately see
-// the complete new file. When POSIX rename is unsupported by the underlying
-// filesystem or a transient sharing conflict occurs (for example, an antivirus
-// scanner or a raw os.ReadFile / external reader holding path briefly without
-// FILE_SHARE_DELETE), it retries with bounded backoff and leaves the original
-// target untouched if retries are exhausted.
-//
-// Limitation: an external process that keeps path open indefinitely without
-// FILE_SHARE_DELETE will still cause replacement to fail after bounded retries
-// are exhausted; the existing target remains intact and tmp is cleaned up.
+// It pins the parent directory with os.OpenRoot (which preserves Go's
+// extended-length DOS/UNC long-path handling) and delegates to root.Rename
+// (Go's NtSetInformationFile FileRenameInformationEx with
+// FILE_RENAME_REPLACE_IF_EXISTS | FILE_RENAME_POSIX_SEMANTICS and automatic
+// fallback to FileRenameInformation). Concurrent readers that open path with
+// FILE_SHARE_DELETE (including Go's os.OpenRoot / root.ReadFile used across
+// RepoWiki) experience zero sharing errors. When a transient sharing conflict
+// occurs (for example, an antivirus scanner or a raw os.ReadFile reader holding
+// path briefly without FILE_SHARE_DELETE), replaceFile retries with bounded
+// backoff ONLY when contention is positively identified (never retrying
+// permanent ACL denials, read-only attributes, or non-regular targets).
 func replaceFile(tmp, path string) error {
-	absDst, err := filepath.Abs(path)
+	dir := filepath.Dir(path)
+	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
 	}
-	wait := time.Millisecond
-	var lastErr error
-	for attempt := range windowsReplaceMaxAttempts {
-		err := posixRenameWindows(tmp, absDst)
-		if err == nil {
-			return nil
-		}
-		if isUnsupportedPOSIXRename(err) {
-			err = os.Rename(tmp, path)
-			if err == nil {
-				return nil
-			}
-		}
-		lastErr = err
-		if attempt == windowsReplaceMaxAttempts-1 || !isTransientReplaceErr(err, path) {
-			return lastErr
-		}
-		time.Sleep(wait)
-		wait = min(wait*2, 25*time.Millisecond)
-	}
-	return lastErr
+	defer root.Close()
+	return replaceLeafInRoot(root, dir, filepath.Base(tmp), filepath.Base(path), false)
 }
 
 // replaceFileInRoot atomically replaces base with tmp inside a pinned *os.Root
-// with bounded retry on transient Windows sharing conflicts. Permanent errors
-// (directory, symlink, non-regular target, read-only target, missing parent)
-// fail immediately without retrying.
+// with bounded retry on positively identified Windows sharing conflicts.
+// Before each retry attempt, the leaf target is revalidated via root.Lstat so a
+// target that became a symlink or non-regular entry is never replaced.
 func replaceFileInRoot(root *os.Root, tmp, base string) error {
+	return replaceLeafInRoot(root, root.Name(), tmp, base, true)
+}
+
+func replaceLeafInRoot(root *os.Root, dirPath, tmp, base string, enforceRegularLeaf bool) error {
 	wait := time.Millisecond
 	var lastErr error
 	for attempt := range windowsReplaceMaxAttempts {
+		if attempt > 0 && enforceRegularLeaf {
+			cur, lerr := root.Lstat(base)
+			if lerr == nil {
+				if cur.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 || !cur.Mode().IsRegular() {
+					return fmt.Errorf("%s: target changed to a non-regular file during replace", base)
+				}
+			} else if !errors.Is(lerr, fs.ErrNotExist) {
+				return lerr
+			}
+		}
 		err := root.Rename(tmp, base)
 		if err == nil {
 			return nil
 		}
 		lastErr = err
-		if attempt == windowsReplaceMaxAttempts-1 || !isTransientRootReplaceErr(err, root, base) {
+		if attempt == windowsReplaceMaxAttempts-1 || !isPositivelyTransientContention(err, root, dirPath, base, enforceRegularLeaf) {
 			return lastErr
 		}
 		time.Sleep(wait)
@@ -118,99 +93,92 @@ func replaceFileInRoot(root *os.Root, tmp, base string) error {
 	return lastErr
 }
 
-func posixRenameWindows(src, absDst string) error {
-	srcPtr, err := windows.UTF16PtrFromString(src)
+// isPositivelyTransientContention distinguishes transient Windows handle
+// contention from permanent failures (directory/symlink target, read-only
+// attribute, or permanent ACL denial).
+func isPositivelyTransientContention(err error, root *os.Root, dirPath, base string, enforceRegularLeaf bool) bool {
+	if errors.Is(err, windows.ERROR_SHARING_VIOLATION) || errors.Is(err, windows.ERROR_LOCK_VIOLATION) {
+		return targetAllowsRetry(root, base, enforceRegularLeaf)
+	}
+	if !errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+		return false
+	}
+	// On Windows, NtSetInformationFile(FileRenameInformation[Ex]) returns
+	// ERROR_ACCESS_DENIED both for permanent ACL/read-only denials AND when an
+	// existing reader holds the target open without FILE_SHARE_DELETE (such as
+	// Go's raw os.ReadFile). Reject non-regular/read-only targets first, then
+	// probe DELETE access on the target directly:
+	// - Permanent ACL denial fails CreateFile(DELETE) with ERROR_ACCESS_DENIED -> no retry.
+	// - Active non-FILE_SHARE_DELETE reader fails CreateFile(DELETE) with ERROR_SHARING_VIOLATION -> retry.
+	// - Just-released transient reader lets CreateFile(DELETE) succeed (proving ACL is granted) -> retry.
+	if !targetAllowsRetry(root, base, enforceRegularLeaf) {
+		return false
+	}
+	return probeDeleteContention(dirPath, base)
+}
+
+func targetAllowsRetry(root *os.Root, base string, enforceRegularLeaf bool) bool {
+	info, statErr := root.Lstat(base)
+	if statErr != nil {
+		return false
+	}
+	if info.IsDir() {
+		return false
+	}
+	if enforceRegularLeaf && (info.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 || !info.Mode().IsRegular()) {
+		return false
+	}
+	if !enforceRegularLeaf && info.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
+		return false
+	}
+	// FILE_ATTRIBUTE_READONLY maps to cleared owner-write bit (0o200 == 0).
+	if info.Mode().Perm()&0o200 == 0 {
+		return false
+	}
+	return true
+}
+
+func probeDeleteContention(dirPath, base string) bool {
+	if dirPath == "" {
+		return false
+	}
+	abs, err := filepath.Abs(filepath.Join(dirPath, base))
 	if err != nil {
-		return err
+		return false
+	}
+	ptr, err := windows.UTF16PtrFromString(windowsExtendedPath(abs))
+	if err != nil {
+		return false
 	}
 	h, err := windows.CreateFile(
-		srcPtr,
+		ptr,
 		windows.DELETE,
 		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
 		nil,
 		windows.OPEN_EXISTING,
-		windows.FILE_ATTRIBUTE_NORMAL,
+		windows.FILE_FLAG_OPEN_REPARSE_POINT,
 		0,
 	)
-	if err != nil {
-		return &os.LinkError{Op: "rename", Old: src, New: absDst, Err: err}
-	}
-
-	dstUTF16, err := windows.UTF16FromString(absDst)
-	if err != nil {
+	if err == nil {
 		_ = windows.CloseHandle(h)
-		return &os.LinkError{Op: "rename", Old: src, New: absDst, Err: err}
+		// Caller holds DELETE permission and no handle currently blocks it:
+		// the prior ERROR_ACCESS_DENIED was a transient race that just cleared.
+		return true
 	}
-	if len(dstUTF16) == 0 {
-		_ = windows.CloseHandle(h)
-		return &os.LinkError{Op: "rename", Old: src, New: absDst, Err: fs.ErrInvalid}
-	}
-	// FileNameLength is the byte length of the destination path excluding the
-	// trailing NUL terminator, while the buffer carries the NUL-terminated UTF-16.
-	headerBytes := unsafe.Offsetof(fileRenameInfo{}.FileName)
-	bufLen := int(headerBytes) + len(dstUTF16)*2
-	buf := make([]byte, bufLen)
-	hdr := (*fileRenameInfo)(unsafe.Pointer(&buf[0]))
-	hdr.Flags = fileRenameFlagReplaceIfExists | fileRenameFlagPOSIXSemantics
-	hdr.RootDirectory = 0
-	hdr.FileNameLength = uint32((len(dstUTF16) - 1) * 2)
-	dstSlice := unsafe.Slice((*uint16)(unsafe.Pointer(&buf[headerBytes])), len(dstUTF16))
-	copy(dstSlice, dstUTF16)
-
-	err = windows.SetFileInformationByHandle(h, fileRenameInfoEx, &buf[0], uint32(len(buf)))
-	_ = windows.CloseHandle(h)
-	if err != nil {
-		return &os.LinkError{Op: "rename", Old: src, New: absDst, Err: err}
-	}
-	return nil
+	return errors.Is(err, windows.ERROR_SHARING_VIOLATION) || errors.Is(err, windows.ERROR_LOCK_VIOLATION)
 }
 
-func isUnsupportedPOSIXRename(err error) bool {
-	return errors.Is(err, windows.ERROR_INVALID_PARAMETER) ||
-		errors.Is(err, windows.ERROR_NOT_SUPPORTED) ||
-		errors.Is(err, windows.ERROR_INVALID_FUNCTION) ||
-		errors.Is(err, windows.ERROR_CALL_NOT_IMPLEMENTED)
-}
-
-func isSharingOrAccessErr(err error) bool {
-	return errors.Is(err, windows.ERROR_SHARING_VIOLATION) ||
-		errors.Is(err, windows.ERROR_LOCK_VIOLATION) ||
-		errors.Is(err, windows.ERROR_ACCESS_DENIED)
-}
-
-func isTransientReplaceErr(err error, dst string) bool {
-	if !isSharingOrAccessErr(err) {
-		return false
+// windowsExtendedPath converts a cleaned absolute DOS or UNC path to Win32
+// extended-length form so CreateFileW works beyond MAX_PATH (260 chars).
+func windowsExtendedPath(abs string) string {
+	if strings.HasPrefix(abs, `\\?\`) || strings.HasPrefix(abs, `\\.\`) {
+		return abs
 	}
-	info, statErr := os.Lstat(dst)
-	if statErr != nil {
-		// Sharing violation can still occur transiently even if dst disappeared,
-		// whereas ACCESS_DENIED on a missing target indicates parent ACL denial.
-		return errors.Is(err, windows.ERROR_SHARING_VIOLATION)
+	if len(abs) < 248 {
+		return abs
 	}
-	// Permanent errors: target is a directory, symlink, irregular entry, or read-only.
-	if info.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 || !info.Mode().IsRegular() {
-		return false
+	if strings.HasPrefix(abs, `\\`) {
+		return `\\?\UNC\` + strings.TrimPrefix(abs, `\\`)
 	}
-	if info.Mode().Perm()&0o200 == 0 {
-		return false
-	}
-	return true
-}
-
-func isTransientRootReplaceErr(err error, root *os.Root, base string) bool {
-	if !isSharingOrAccessErr(err) {
-		return false
-	}
-	info, statErr := root.Lstat(base)
-	if statErr != nil {
-		return errors.Is(err, windows.ERROR_SHARING_VIOLATION)
-	}
-	if info.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 || !info.Mode().IsRegular() {
-		return false
-	}
-	if info.Mode().Perm()&0o200 == 0 {
-		return false
-	}
-	return true
+	return `\\?\` + abs
 }

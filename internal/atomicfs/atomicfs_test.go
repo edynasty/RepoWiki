@@ -1,7 +1,6 @@
 package atomicfs
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -10,23 +9,14 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
-
-func isWindowsSharingViolation(err error) bool {
-	if runtime.GOOS != "windows" || err == nil {
-		return false
-	}
-	// Go's raw os.ReadFile on Windows omits FILE_SHARE_DELETE, so opening a file
-	// during the microsecond window when a writer's rename handle holds DELETE
-	// access can return ERROR_SHARING_VIOLATION (32) or ERROR_ACCESS_DENIED (5).
-	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "being used by another process") || strings.Contains(msg, "access is denied")
-}
 
 func TestMain(m *testing.M) {
 	if target := os.Getenv("RWIKI_ATOMICFS_READER"); target != "" {
 		oldData := strings.Repeat("o", 4096)
 		newData := strings.Repeat("n", 4096) + "!"
+		readyFile := os.Getenv("RWIKI_ATOMICFS_READY")
 		stopFile := os.Getenv("RWIKI_ATOMICFS_STOP")
 		mode := os.Getenv("RWIKI_ATOMICFS_READER_MODE")
 		var root *os.Root
@@ -40,9 +30,15 @@ func TestMain(m *testing.M) {
 			}
 			defer root.Close()
 		}
+		deadline := time.Now().Add(15 * time.Second)
 		reads := 0
+		signaled := false
 		for {
-			if stopFile != "" {
+			if time.Now().After(deadline) {
+				fmt.Fprintf(os.Stderr, "reader timed out after %d reads\n", reads)
+				os.Exit(4)
+			}
+			if stopFile != "" && signaled {
 				if _, err := os.Stat(stopFile); err == nil && reads >= 10 {
 					os.Exit(0)
 				}
@@ -57,10 +53,10 @@ func TestMain(m *testing.M) {
 				data, err = os.ReadFile(target)
 			}
 			if err != nil {
-				if errors.Is(err, os.ErrNotExist) {
-					continue
-				}
-				if root == nil && isWindowsSharingViolation(err) {
+				// Never ignore os.ErrNotExist: atomic replace must never leave a
+				// missing-name window. Only raw os.ReadFile on Windows (which omits
+				// FILE_SHARE_DELETE) may observe typed ERROR_SHARING_VIOLATION.
+				if root == nil && isRawReaderSharingViolation(err) {
 					continue
 				}
 				fmt.Fprintf(os.Stderr, "reader error (%s): %v\n", mode, err)
@@ -72,6 +68,13 @@ func TestMain(m *testing.M) {
 				os.Exit(3)
 			}
 			reads++
+			if !signaled && readyFile != "" {
+				if err := os.WriteFile(readyFile, []byte("ready"), 0o644); err != nil {
+					fmt.Fprintf(os.Stderr, "ready handshake error: %v\n", err)
+					os.Exit(2)
+				}
+				signaled = true
+			}
 		}
 	}
 	os.Exit(m.Run())
@@ -131,6 +134,31 @@ func TestWriteFileCreatesAndReplaces(t *testing.T) {
 	}
 }
 
+func TestWriteFileLongPath(t *testing.T) {
+	dir := t.TempDir()
+	parts := []string{dir}
+	for len(filepath.Join(parts...)) < 270 {
+		parts = append(parts, strings.Repeat("a", 40))
+	}
+	target := filepath.Join(append(parts, "long-target.txt")...)
+	if len(target) <= 260 {
+		t.Fatalf("expected path length > 260, got %d", len(target))
+	}
+	if err := WriteFile(target, []byte("first-long"), 0o644); err != nil {
+		t.Fatalf("WriteFile(long path): %v", err)
+	}
+	if err := WriteFile(target, []byte("second-long"), 0o644); err != nil {
+		t.Fatalf("WriteFile(long path overwrite): %v", err)
+	}
+	data, err := os.ReadFile(target)
+	if err != nil || string(data) != "second-long" {
+		t.Fatalf("long path content = %q, %v", data, err)
+	}
+	if got := tempFiles(t, filepath.Dir(target)); len(got) != 0 {
+		t.Errorf("temporary files left behind in long path dir: %v", got)
+	}
+}
+
 func TestWriteFileFailureLeavesNoTemp(t *testing.T) {
 	dir := t.TempDir()
 	// A directory at the destination makes the final rename fail.
@@ -182,6 +210,9 @@ func TestWriteFileInRootFailureLeavesNoTempAndPreservesTarget(t *testing.T) {
 		t.Errorf("blocked directory disturbed: %v, %v", info, statErr)
 	}
 	if runtime.GOOS == "windows" {
+		// Read-only regular target: WriteFileInRoot passes initial Lstat,
+		// creates a temporary file, then fails at rename and must clean up tmp
+		// immediately without retrying or disturbing the target.
 		roFile := filepath.Join(dir, "readonly.txt")
 		if err := os.WriteFile(roFile, []byte("keep"), 0o644); err != nil {
 			t.Fatal(err)
@@ -190,8 +221,20 @@ func TestWriteFileInRootFailureLeavesNoTempAndPreservesTarget(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer os.Chmod(roFile, 0o644)
+
+		start := time.Now()
 		if err := WriteFile(roFile, []byte("overwrite"), 0o644); err == nil {
 			t.Fatal("WriteFile over a read-only file succeeded on Windows")
+		}
+		if elapsed := time.Since(start); elapsed > 150*time.Millisecond {
+			t.Errorf("WriteFile on read-only target took %v, expected immediate failure without retry", elapsed)
+		}
+		start = time.Now()
+		if err := WriteFileInRoot(root, "readonly.txt", []byte("overwrite"), 0o644); err == nil {
+			t.Fatal("WriteFileInRoot over a read-only file succeeded on Windows")
+		}
+		if elapsed := time.Since(start); elapsed > 150*time.Millisecond {
+			t.Errorf("WriteFileInRoot on read-only target took %v, expected immediate failure without retry", elapsed)
 		}
 		if data, err := os.ReadFile(roFile); err != nil || string(data) != "keep" {
 			t.Errorf("read-only target modified: %q, %v", data, err)
@@ -199,6 +242,45 @@ func TestWriteFileInRootFailureLeavesNoTempAndPreservesTarget(t *testing.T) {
 		if got := tempFiles(t, dir); len(got) != 0 {
 			t.Errorf("temporary files left after read-only failure: %v", got)
 		}
+	}
+}
+
+func TestWindowsPermanentACLDenialDoesNotRetry(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "acl-denied.txt")
+	if err := os.WriteFile(target, []byte("keep-acl"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	restore := denyDeleteACLForTest(t, target)
+	defer restore()
+
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+
+	start := time.Now()
+	if err := WriteFile(target, []byte("new"), 0o644); err == nil {
+		t.Fatal("WriteFile succeeded despite DELETE ACL denial")
+	}
+	if elapsed := time.Since(start); elapsed > 150*time.Millisecond {
+		t.Errorf("WriteFile on ACL-denied target took %v, expected immediate failure without retry", elapsed)
+	}
+
+	start = time.Now()
+	if err := WriteFileInRoot(root, "acl-denied.txt", []byte("new"), 0o644); err == nil {
+		t.Fatal("WriteFileInRoot succeeded despite DELETE ACL denial")
+	}
+	if elapsed := time.Since(start); elapsed > 150*time.Millisecond {
+		t.Errorf("WriteFileInRoot on ACL-denied target took %v, expected immediate failure without retry", elapsed)
+	}
+
+	if data, err := os.ReadFile(target); err != nil || string(data) != "keep-acl" {
+		t.Errorf("ACL-denied target modified: %q, %v", data, err)
+	}
+	if got := tempFiles(t, dir); len(got) != 0 {
+		t.Errorf("temporary files left after ACL denial: %v", got)
 	}
 }
 
@@ -222,9 +304,9 @@ func TestSyncDir(t *testing.T) {
 }
 
 // TestReadersNeverSeePartialContent checks the rename discipline: a reader
-// sees either the old or the new bytes, never a mix. Uses os.OpenRoot (matching
-// RepoWiki's confined readers, which pass FILE_SHARE_DELETE on Windows so zero
-// sharing conflicts occur during POSIX atomic replacement).
+// sees either the old or the new bytes, never a mix and never a missing-name
+// window. Uses os.OpenRoot (matching RepoWiki's confined readers, which pass
+// FILE_SHARE_DELETE on Windows so zero sharing conflicts occur).
 func TestReadersNeverSeePartialContent(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "out.txt")
@@ -239,12 +321,19 @@ func TestReadersNeverSeePartialContent(t *testing.T) {
 	}
 	defer root.Close()
 
-	var wg sync.WaitGroup
+	ready := make(chan struct{})
 	stop := make(chan struct{})
+	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
 		defer close(stop)
+		select {
+		case <-ready:
+		case <-time.After(10 * time.Second):
+			t.Errorf("writer timed out waiting for reader handshake")
+			return
+		}
 		for i := range 30 {
 			data := []byte(newData)
 			if i%2 == 0 {
@@ -257,7 +346,9 @@ func TestReadersNeverSeePartialContent(t *testing.T) {
 		}
 	}()
 	defer wg.Wait()
+
 	reads := 0
+	signaled := false
 	for {
 		select {
 		case <-stop:
@@ -269,22 +360,23 @@ func TestReadersNeverSeePartialContent(t *testing.T) {
 			if s := string(data); s != oldData && s != newData {
 				t.Fatalf("final read saw partial content (%d bytes)", len(s))
 			}
-			if reads == 0 {
-				t.Fatalf("expected concurrent reads during replacement")
+			if reads < 2 {
+				t.Fatalf("expected concurrent reads during replacement, got %d", reads)
 			}
 			return
 		default:
 			data, err := root.ReadFile("out.txt")
 			if err != nil {
-				if errors.Is(err, os.ErrNotExist) {
-					continue
-				}
 				t.Fatalf("reader: %v", err)
 			}
 			if s := string(data); s != oldData && s != newData {
 				t.Fatalf("reader saw %d bytes that are neither version", len(s))
 			}
 			reads++
+			if !signaled {
+				close(ready)
+				signaled = true
+			}
 		}
 	}
 }
@@ -298,6 +390,7 @@ func TestCrossProcessAtomicReplaceUnderConcurrentReaders(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			dir := t.TempDir()
 			target := filepath.Join(dir, "shared.txt")
+			readyFile := filepath.Join(dir, "ready")
 			stopFile := filepath.Join(dir, "stop")
 			oldData := strings.Repeat("o", 4096)
 			newData := strings.Repeat("n", 4096) + "!"
@@ -308,6 +401,7 @@ func TestCrossProcessAtomicReplaceUnderConcurrentReaders(t *testing.T) {
 			cmd := exec.Command(self)
 			cmd.Env = append(os.Environ(),
 				"RWIKI_ATOMICFS_READER="+target,
+				"RWIKI_ATOMICFS_READY="+readyFile,
 				"RWIKI_ATOMICFS_STOP="+stopFile,
 				"RWIKI_ATOMICFS_READER_MODE="+mode,
 			)
@@ -333,6 +427,26 @@ func TestCrossProcessAtomicReplaceUnderConcurrentReaders(t *testing.T) {
 				}
 				done <- cmd.Wait()
 			}()
+
+			// Handshake: wait until child reader has performed a verified read
+			// before starting writes so overlap is guaranteed.
+			readyDeadline := time.Now().Add(10 * time.Second)
+			for {
+				if _, err := os.Stat(readyFile); err == nil {
+					break
+				}
+				select {
+				case err := <-done:
+					t.Fatalf("reader (%s) exited before ready handshake: %v\nstderr: %s", mode, err, stderrBuf.String())
+				default:
+				}
+				if time.Now().After(readyDeadline) {
+					_ = cmd.Process.Kill()
+					<-done
+					t.Fatalf("timed out waiting for cross-process reader (%s) handshake\nstderr: %s", mode, stderrBuf.String())
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
 
 			// Exercise both WriteFile and WriteFileInRoot under active cross-process reads.
 			root, err := os.OpenRoot(dir)
@@ -363,8 +477,15 @@ func TestCrossProcessAtomicReplaceUnderConcurrentReaders(t *testing.T) {
 				<-done
 				t.Fatal(err)
 			}
-			if err := <-done; err != nil {
-				t.Fatalf("cross-process reader (%s) failed: %v\nstderr: %s", mode, err, stderrBuf.String())
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Fatalf("cross-process reader (%s) failed: %v\nstderr: %s", mode, err, stderrBuf.String())
+				}
+			case <-time.After(15 * time.Second):
+				_ = cmd.Process.Kill()
+				<-done
+				t.Fatalf("timed out waiting for cross-process reader (%s) to exit\nstderr: %s", mode, stderrBuf.String())
 			}
 			if got := tempFiles(t, dir); len(got) != 0 {
 				t.Errorf("temporary files left behind: %v", got)

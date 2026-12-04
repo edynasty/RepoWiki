@@ -32,7 +32,7 @@ func printPlannedRuns(cfg runConfig, tasks []Task) error {
 					if name == "codex" {
 						inv.LastMessagePath = root + "/last-message.txt"
 					}
-					if b, err := lookupInPath(basePath, name); err == nil {
+					if b, err := lookupInPathWithEnv(parent, basePath, name); err == nil {
 						inv.Binary = b
 					}
 					argv, argvErr := ad.Argv(inv)

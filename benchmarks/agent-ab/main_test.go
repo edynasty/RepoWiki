@@ -605,3 +605,55 @@ printf '%s\n' '{"type":"message_end","message":{"role":"assistant","content":[{"
 		t.Errorf("error = %q, want clean-worktree violation", rec.Error)
 	}
 }
+
+func TestWindowsPathExtFilteringAndAppDataIsolation(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"rwiki.com", "rwiki.ps1", "other.exe"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("stub"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exts := windowsPathExts([]string{"PATHEXT=.COM;.EXE;.PS1"})
+	if !isRwikiExecutableName("rwiki.COM", exts, true) {
+		t.Error("expected rwiki.COM to match PATHEXT")
+	}
+	if !isRwikiExecutableName("rwiki.ps1", exts, true) {
+		t.Error("expected rwiki.ps1 to match PATHEXT")
+	}
+	if isRwikiExecutableName("other.exe", exts, true) {
+		t.Error("other.exe must not match rwiki")
+	}
+	if got, err := findExecutableWithExts(dir, "rwiki", exts, true); err != nil || !strings.EqualFold(filepath.Base(got), "rwiki.com") {
+		t.Errorf("findExecutableWithExts(rwiki) = (%q, %v), want rwiki.com", got, err)
+	}
+	if runtime.GOOS == "windows" {
+		parent := []string{
+			"Path=" + dir,
+			"PATHEXT=.COM;.EXE;.PS1",
+			"APPDATA=C:\\Users\\real\\AppData\\Roaming",
+			"LOCALAPPDATA=C:\\Users\\real\\AppData\\Local",
+			"USERPROFILE=C:\\Users\\real",
+		}
+		shadowedPath, removed, err := withoutRwiki(parent, t.TempDir())
+		if err != nil {
+			t.Fatalf("withoutRwiki: %v", err)
+		}
+		if len(removed) != 1 || removed[0] != dir {
+			t.Errorf("removed = %v, want [%s]", removed, dir)
+		}
+		if pathHasRwikiWithEnv(parent, shadowedPath, "rwiki") {
+			t.Errorf("shadowed PATH still exposes rwiki: %s", shadowedPath)
+		}
+		p := newEnvPaths(t.TempDir())
+		env, _ := buildRunEnv(parent, p, nil, shadowedPath)
+		if got := envValue(env, "APPDATA"); got != p.Config {
+			t.Errorf("APPDATA = %q, want %q", got, p.Config)
+		}
+		if got := envValue(env, "LOCALAPPDATA"); got != p.Cache {
+			t.Errorf("LOCALAPPDATA = %q, want %q", got, p.Cache)
+		}
+		if got := envValue(env, "USERPROFILE"); got != p.Home {
+			t.Errorf("USERPROFILE = %q, want %q", got, p.Home)
+		}
+	}
+}
