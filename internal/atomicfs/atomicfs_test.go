@@ -245,45 +245,6 @@ func TestWriteFileInRootFailureLeavesNoTempAndPreservesTarget(t *testing.T) {
 	}
 }
 
-func TestWindowsPermanentACLDenialDoesNotRetry(t *testing.T) {
-	dir := t.TempDir()
-	target := filepath.Join(dir, "acl-denied.txt")
-	if err := os.WriteFile(target, []byte("keep-acl"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	restore := denyDeleteACLForTest(t, target)
-	defer restore()
-
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
-
-	start := time.Now()
-	if err := WriteFile(target, []byte("new"), 0o644); err == nil {
-		t.Fatal("WriteFile succeeded despite DELETE ACL denial")
-	}
-	if elapsed := time.Since(start); elapsed > 150*time.Millisecond {
-		t.Errorf("WriteFile on ACL-denied target took %v, expected immediate failure without retry", elapsed)
-	}
-
-	start = time.Now()
-	if err := WriteFileInRoot(root, "acl-denied.txt", []byte("new"), 0o644); err == nil {
-		t.Fatal("WriteFileInRoot succeeded despite DELETE ACL denial")
-	}
-	if elapsed := time.Since(start); elapsed > 150*time.Millisecond {
-		t.Errorf("WriteFileInRoot on ACL-denied target took %v, expected immediate failure without retry", elapsed)
-	}
-
-	if data, err := os.ReadFile(target); err != nil || string(data) != "keep-acl" {
-		t.Errorf("ACL-denied target modified: %q, %v", data, err)
-	}
-	if got := tempFiles(t, dir); len(got) != 0 {
-		t.Errorf("temporary files left after ACL denial: %v", got)
-	}
-}
-
 func TestSyncDir(t *testing.T) {
 	dir := t.TempDir()
 	if err := SyncDir(dir); err != nil {

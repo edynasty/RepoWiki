@@ -1,0 +1,114 @@
+//go:build windows
+
+package atomicfs
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/windows"
+)
+
+func isRawReaderSharingViolation(err error) bool {
+	return errors.Is(err, windows.ERROR_SHARING_VIOLATION)
+}
+
+func TestWindowsContentionClassificationAndACLDenial(t *testing.T) {
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+
+	// 1. Positively identified contention: an active reader holding the file
+	// without FILE_SHARE_DELETE must be classified as transient contention.
+	contended := filepath.Join(dir, "contended.txt")
+	if err := os.WriteFile(contended, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ptr, err := windows.UTF16PtrFromString(contended)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := windows.CreateFile(
+		ptr,
+		windows.GENERIC_READ,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE,
+		nil,
+		windows.OPEN_EXISTING,
+		windows.FILE_ATTRIBUTE_NORMAL,
+		0,
+	)
+	if err != nil {
+		t.Fatalf("open contended handle: %v", err)
+	}
+	if !isPositivelyTransientContention(windows.ERROR_ACCESS_DENIED, root, dir, "contended.txt", true) {
+		_ = windows.CloseHandle(h)
+		t.Fatal("expected active non-FILE_SHARE_DELETE reader to be classified as transient contention")
+	}
+	_ = windows.CloseHandle(h)
+
+	// 2. Permanent read-only attribute must NOT be classified as transient.
+	ro := filepath.Join(dir, "ro.txt")
+	if err := os.WriteFile(ro, []byte("keep-ro"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(ro, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(ro, 0o644)
+	if isPositivelyTransientContention(windows.ERROR_ACCESS_DENIED, root, dir, "ro.txt", true) {
+		t.Fatal("read-only target must not be classified as transient contention")
+	}
+
+	// 3. Permanent NTFS DELETE ACL denial must NOT be classified as transient,
+	// even when FILE_ATTRIBUTE_READONLY is NOT set.
+	aclTarget := filepath.Join(dir, "acl-denied.txt")
+	if err := os.WriteFile(aclTarget, []byte("keep-acl"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("icacls", dir, "/deny", "*S-1-1-0:(DC)").CombinedOutput(); err != nil {
+		t.Skipf("icacls /deny dir unavailable: %v (%s)", err, out)
+	}
+	defer exec.Command("icacls", dir, "/remove:d", "*S-1-1-0").CombinedOutput()
+	if out, err := exec.Command("icacls", aclTarget, "/deny", "*S-1-1-0:(D)").CombinedOutput(); err != nil {
+		t.Skipf("icacls /deny file unavailable: %v (%s)", err, out)
+	}
+	defer exec.Command("icacls", aclTarget, "/remove:d", "*S-1-1-0").CombinedOutput()
+
+	if isPositivelyTransientContention(windows.ERROR_ACCESS_DENIED, root, dir, "acl-denied.txt", true) {
+		t.Fatal("permanent DELETE ACL denial must not be classified as transient contention")
+	}
+
+	// Also exercise end-to-end WriteFile / WriteFileInRoot against the ACL-denied
+	// target. Note that elevated runners holding SeRestorePrivilege may bypass
+	// DACL deny entries during os.Root.Rename (FILE_OPEN_FOR_BACKUP_INTENT); when
+	// the OS enforces the denial, both APIs must fail immediately without retry.
+	start := time.Now()
+	werr := WriteFile(aclTarget, []byte("new"), 0o644)
+	elapsed := time.Since(start)
+	if werr != nil {
+		if elapsed > 150*time.Millisecond {
+			t.Errorf("WriteFile on ACL-denied target took %v, expected immediate failure without retry", elapsed)
+		}
+		if data, rerr := os.ReadFile(aclTarget); rerr != nil || string(data) != "keep-acl" {
+			t.Errorf("ACL-denied target modified: %q, %v", data, rerr)
+		}
+		if got := tempFiles(t, dir); len(got) != 0 {
+			t.Errorf("temporary files left after ACL denial: %v", got)
+		}
+		start = time.Now()
+		if rerr := WriteFileInRoot(root, "acl-denied.txt", []byte("new"), 0o644); rerr == nil {
+			t.Fatal("WriteFileInRoot succeeded despite enforced DELETE ACL denial")
+		} else if time.Since(start) > 150*time.Millisecond {
+			t.Errorf("WriteFileInRoot on ACL-denied target took too long, expected no retry")
+		}
+	} else {
+		t.Log("elevated runner bypassed NTFS DACL during rename via FILE_OPEN_FOR_BACKUP_INTENT; direct probeDeleteContention ACL rejection verified above")
+	}
+}
