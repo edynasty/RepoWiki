@@ -1,0 +1,413 @@
+[
+ {
+  "id": 1,
+  "category": "ident",
+  "query": "ExtractEntry BEGIN marker",
+  "relevant": [
+   "modules/generate"
+  ]
+ },
+ {
+  "id": 2,
+  "category": "ident",
+  "query": "os.Root confinement",
+  "relevant": [
+   "modules/fsx"
+  ]
+ },
+ {
+  "id": 3,
+  "category": "ident",
+  "query": "Retry-After",
+  "relevant": [
+   "modules/llm"
+  ]
+ },
+ {
+  "id": 4,
+  "category": "ident",
+  "query": "manifest.json txn Recover",
+  "relevant": [
+   "modules/store"
+  ]
+ },
+ {
+  "id": 5,
+  "category": "ident",
+  "query": "REPOWIKI_HOOK_ACTIVE",
+  "relevant": [
+   "modules/hooks"
+  ]
+ },
+ {
+  "id": 6,
+  "category": "ident",
+  "query": "BM25F field weights",
+  "relevant": [
+   "modules/index",
+   "decisions/0003-in-memory-bm25f-no-embeddings"
+  ]
+ },
+ {
+  "id": 7,
+  "category": "ident",
+  "query": "scope_state drift",
+  "relevant": [
+   "modules/evidence",
+   "modules/knowledge"
+  ]
+ },
+ {
+  "id": 8,
+  "category": "ident",
+  "query": "ErrForeignHook core.hooksPath",
+  "relevant": [
+   "modules/hooks"
+  ]
+ },
+ {
+  "id": 9,
+  "category": "ident",
+  "query": "run.lock TryLock",
+  "relevant": [
+   "modules/generate",
+   "modules/store"
+  ]
+ },
+ {
+  "id": 10,
+  "category": "ident",
+  "query": "WorkTreeFingerprint",
+  "relevant": [
+   "modules/generate"
+  ]
+ },
+ {
+  "id": 11,
+  "category": "ident",
+  "query": "skill install targets codex claude",
+  "relevant": [
+   "modules/skillinstall"
+  ]
+ },
+ {
+  "id": 12,
+  "category": "ident",
+  "query": "git status porcelain -z",
+  "relevant": [
+   "modules/gitx"
+  ]
+ },
+ {
+  "id": 13,
+  "category": "ident",
+  "query": "high entropy token detection",
+  "relevant": [
+   "modules/secrets"
+  ]
+ },
+ {
+  "id": 14,
+  "category": "ident",
+  "query": "XDG_STATE_HOME REPOWIKI_HOME",
+  "relevant": [
+   "modules/project"
+  ]
+ },
+ {
+  "id": 15,
+  "category": "ident",
+  "query": "api_key_env max_requests",
+  "relevant": [
+   "modules/userconfig"
+  ]
+ },
+ {
+  "id": 16,
+  "category": "ident",
+  "query": "workspace member repositories",
+  "relevant": [
+   "modules/workspace"
+  ]
+ },
+ {
+  "id": 17,
+  "category": "ident",
+  "query": "exit codes not_initialized",
+  "relevant": [
+   "modules/cli",
+   "modules/engine"
+  ]
+ },
+ {
+  "id": 18,
+  "category": "ident",
+  "query": "decision_needs_record",
+  "relevant": [
+   "modules/knowledge",
+   "modules/engine"
+  ]
+ },
+ {
+  "id": 19,
+  "category": "ident",
+  "query": "rolling hash anchor moved",
+  "relevant": [
+   "modules/evidence"
+  ]
+ },
+ {
+  "id": 20,
+  "category": "ident",
+  "query": "module discovery monorepo layout",
+  "relevant": [
+   "modules/plan"
+  ]
+ },
+ {
+  "id": 21,
+  "category": "task",
+  "query": "how does an entry become outdated when the code it describes changes",
+  "relevant": [
+   "modules/evidence",
+   "decisions/0004-content-hash-freshness"
+  ]
+ },
+ {
+  "id": 22,
+  "category": "task",
+  "query": "what stops two agents from overwriting each other's knowledge at the same time",
+  "relevant": [
+   "modules/store",
+   "modules/engine",
+   "modules/generate"
+  ]
+ },
+ {
+  "id": 23,
+  "category": "task",
+  "query": "where is the code that talks to the language model API",
+  "relevant": [
+   "modules/llm",
+   "modules/generate"
+  ]
+ },
+ {
+  "id": 24,
+  "category": "task",
+  "query": "prevent the model from reading private keys or env files",
+  "relevant": [
+   "modules/fsx",
+   "modules/secrets"
+  ]
+ },
+ {
+  "id": 25,
+  "category": "task",
+  "query": "what happens after I commit, does it regenerate docs",
+  "relevant": [
+   "modules/hooks",
+   "decisions/0006-hooks-record-updates-run-elsewhere"
+  ]
+ },
+ {
+  "id": 26,
+  "category": "task",
+  "query": "how do I add support for a new coding agent CLI",
+  "relevant": [
+   "modules/generate",
+   "modules/userconfig"
+  ]
+ },
+ {
+  "id": 27,
+  "category": "task",
+  "query": "why is there no database",
+  "relevant": [
+   "decisions/0002-files-as-the-knowledge-store"
+  ]
+ },
+ {
+  "id": 28,
+  "category": "task",
+  "query": "why not use vector search",
+  "relevant": [
+   "decisions/0003-in-memory-bm25f-no-embeddings"
+  ]
+ },
+ {
+  "id": 29,
+  "category": "task",
+  "query": "how is a crash in the middle of saving handled",
+  "relevant": [
+   "modules/store"
+  ]
+ },
+ {
+  "id": 30,
+  "category": "task",
+  "query": "which files are skipped as generated or vendored",
+  "relevant": [
+   "modules/fsx"
+  ]
+ },
+ {
+  "id": 31,
+  "category": "task",
+  "query": "how are search results ranked",
+  "relevant": [
+   "modules/index"
+  ]
+ },
+ {
+  "id": 32,
+  "category": "task",
+  "query": "limit how much money a generation run can spend",
+  "relevant": [
+   "modules/llm",
+   "modules/generate",
+   "modules/userconfig"
+  ]
+ },
+ {
+  "id": 33,
+  "category": "task",
+  "query": "what does the tool do on a project that is not a git repository",
+  "relevant": [
+   "modules/project",
+   "modules/gitx"
+  ]
+ },
+ {
+  "id": 34,
+  "category": "task",
+  "query": "how is the list of work to do computed",
+  "relevant": [
+   "modules/plan"
+  ]
+ },
+ {
+  "id": 35,
+  "category": "task",
+  "query": "how do I publish knowledge to a static site",
+  "relevant": [
+   "modules/export"
+  ]
+ },
+ {
+  "id": 36,
+  "category": "task",
+  "query": "project structure and main components",
+  "relevant": [
+   "architecture",
+   "overview"
+  ]
+ },
+ {
+  "id": 37,
+  "category": "task",
+  "query": "how do I run the tests",
+  "relevant": [
+   "testing"
+  ]
+ },
+ {
+  "id": 38,
+  "category": "task",
+  "query": "licensing concerns about code derived from another product",
+  "relevant": [
+   "decisions/0001-clean-room-rewrite"
+  ]
+ },
+ {
+  "id": 39,
+  "category": "task",
+  "query": "single binary without cgo",
+  "relevant": [
+   "decisions/0007-pure-go-minimal-dependencies"
+  ]
+ },
+ {
+  "id": 40,
+  "category": "task",
+  "query": "external agent modifies files during generation",
+  "relevant": [
+   "modules/generate"
+  ]
+ },
+ {
+  "id": 41,
+  "category": "task",
+  "query": "are CRLF line endings treated as a change",
+  "relevant": [
+   "modules/evidence",
+   "modules/fsx"
+  ]
+ },
+ {
+  "id": 42,
+  "category": "zh",
+  "query": "知识过期如何判断",
+  "relevant": [
+   "modules/evidence",
+   "decisions/0004-content-hash-freshness"
+  ],
+  "translation": "how is knowledge staleness detected"
+ },
+ {
+  "id": 43,
+  "category": "zh",
+  "query": "git 钩子 安装",
+  "relevant": [
+   "modules/hooks"
+  ],
+  "translation": "git hooks install"
+ },
+ {
+  "id": 44,
+  "category": "zh",
+  "query": "搜索结果排序",
+  "relevant": [
+   "modules/index"
+  ],
+  "translation": "search result ranking"
+ },
+ {
+  "id": 45,
+  "category": "zh",
+  "query": "原子发布 崩溃恢复",
+  "relevant": [
+   "modules/store"
+  ],
+  "translation": "atomic publish crash recovery"
+ },
+ {
+  "id": 46,
+  "category": "zh",
+  "query": "模型调用预算",
+  "relevant": [
+   "modules/llm",
+   "modules/generate"
+  ],
+  "translation": "model request budget"
+ },
+ {
+  "id": 47,
+  "category": "zh",
+  "query": "敏感文件排除",
+  "relevant": [
+   "modules/fsx",
+   "modules/secrets"
+  ],
+  "translation": "sensitive file exclusion"
+ },
+ {
+  "id": 48,
+  "category": "zh",
+  "query": "多仓库工作区",
+  "relevant": [
+   "modules/workspace"
+  ],
+  "translation": "multi-repository workspace"
+ }
+]

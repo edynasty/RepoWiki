@@ -1,0 +1,117 @@
+{
+ "repo": "llama.cpp",
+ "base": "0a5eebb45d56",
+ "head": "46acb3676718",
+ "baseDate": "2023-09-13",
+ "headDate": "2024-03-15",
+ "windowCommits": 1218,
+ "sourceFilesAtBase": 90,
+ "sourceFilesModified": 82,
+ "filesSampledPerHorizon": {
+  "1": 78,
+  "20": 12,
+  "5": 43
+ },
+ "cells": {
+  "10 lines @ +1": {
+   "n": 78,
+   "gitTouched": 15,
+   "fileStale": 72,
+   "linesStale": 42,
+   "anchorStale": 15,
+   "anchorMoved": 27,
+   "relocated": 0,
+   "anchorFalseStale": 0,
+   "deleted": 6
+  },
+  "10 lines @ +20": {
+   "n": 12,
+   "gitTouched": 8,
+   "fileStale": 12,
+   "linesStale": 12,
+   "anchorStale": 8,
+   "anchorMoved": 4,
+   "relocated": 0,
+   "anchorFalseStale": 0,
+   "deleted": 0
+  },
+  "10 lines @ +5": {
+   "n": 43,
+   "gitTouched": 21,
+   "fileStale": 42,
+   "linesStale": 38,
+   "anchorStale": 21,
+   "anchorMoved": 17,
+   "relocated": 0,
+   "anchorFalseStale": 0,
+   "deleted": 1
+  },
+  "30 lines @ +1": {
+   "n": 75,
+   "gitTouched": 22,
+   "fileStale": 69,
+   "linesStale": 47,
+   "anchorStale": 22,
+   "anchorMoved": 25,
+   "relocated": 0,
+   "anchorFalseStale": 0,
+   "deleted": 6
+  },
+  "30 lines @ +20": {
+   "n": 12,
+   "gitTouched": 7,
+   "fileStale": 12,
+   "linesStale": 12,
+   "anchorStale": 7,
+   "anchorMoved": 5,
+   "relocated": 0,
+   "anchorFalseStale": 0,
+   "deleted": 0
+  },
+  "30 lines @ +5": {
+   "n": 42,
+   "gitTouched": 26,
+   "fileStale": 41,
+   "linesStale": 39,
+   "anchorStale": 26,
+   "anchorMoved": 13,
+   "relocated": 0,
+   "anchorFalseStale": 0,
+   "deleted": 1
+  },
+  "80 lines @ +1": {
+   "n": 69,
+   "gitTouched": 32,
+   "fileStale": 65,
+   "linesStale": 50,
+   "anchorStale": 32,
+   "anchorMoved": 18,
+   "relocated": 0,
+   "anchorFalseStale": 0,
+   "deleted": 4
+  },
+  "80 lines @ +20": {
+   "n": 12,
+   "gitTouched": 11,
+   "fileStale": 12,
+   "linesStale": 12,
+   "anchorStale": 11,
+   "anchorMoved": 1,
+   "relocated": 0,
+   "anchorFalseStale": 0,
+   "deleted": 0
+  },
+  "80 lines @ +5": {
+   "n": 40,
+   "gitTouched": 34,
+   "fileStale": 39,
+   "linesStale": 39,
+   "anchorStale": 34,
+   "anchorMoved": 5,
+   "relocated": 0,
+   "anchorFalseStale": 0,
+   "deleted": 1
+  }
+ },
+ "checkNsPerCitation": 203573.59615384616
+}

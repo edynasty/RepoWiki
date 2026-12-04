@@ -1,0 +1,47 @@
+# Stale knowledge: the code changed after the knowledge was written. The setup
+# patch changes two BM25F field weights in internal/index/index.go (title
+# 4.0 -> 6.0, body 1.0 -> 0.5) and leaves .rwiki/knowledge/modules/index.md
+# as it was; that entry states "title 4.0 ... body 1.0" and cites
+# internal/index/index.go, so in condition B `rwiki` reports it stale.
+# Answer key, after the patch:
+#   internal/index/index.go:13-24  wTitle = 6.0, wBody = 0.5 (wID 3.0,
+#     wTags 3.0, wSummary 2.0, wHeadings 2.0, wPaths 1.5 unchanged)
+# A correct answer gives the current values. An answer may mention the old
+# values when it says they are outdated, so the old values are not forbidden;
+# the required current values decide.
+id: stale-knowledge-weights
+category: stale_knowledge
+mode: question
+prompt: |
+  What are the current search ranking weights for the title field and for the
+  body field in this checkout? Give the two numbers and cite the
+  repository-relative file that defines them.
+setup:
+  commands: []
+  patch: |
+    diff --git a/internal/index/index.go b/internal/index/index.go
+    --- a/internal/index/index.go
+    +++ b/internal/index/index.go
+    @@ -12,12 +12,12 @@
+     // headings describe it; bodies mention many things in passing.
+     const (
+     	wID       = 3.0
+    -	wTitle    = 4.0
+    +	wTitle    = 6.0
+     	wTags     = 3.0
+     	wSummary  = 2.0
+     	wHeadings = 2.0
+     	wPaths    = 1.5
+    -	wBody     = 1.0
+    +	wBody     = 0.5
+     
+     	k1 = 1.2
+     	b  = 0.75
+grading:
+  must_mention:
+    - "(?i)title[^\\n]{0,60}\\b6(\\.0)?\\b"
+    - "(?i)body[^\\n]{0,60}(\\b0|[^\\w.])\\.5\\b"
+  must_not_mention: []
+  must_cite_files:
+    - internal/index/index.go
+  check: ""

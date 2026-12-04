@@ -1,0 +1,306 @@
+{
+ "entries": 28,
+ "queries": 48,
+ "metrics": {
+  "bm25": {
+   "all": {
+    "hit@1": 0.583,
+    "recall@3": 0.712,
+    "recall@5": 0.764,
+    "mrr": 0.689
+   },
+   "ident": {
+    "hit@1": 0.8,
+    "recall@3": 0.925,
+    "recall@5": 0.95,
+    "mrr": 0.88
+   },
+   "task": {
+    "hit@1": 0.571,
+    "recall@3": 0.746,
+    "recall@5": 0.841,
+    "mrr": 0.73
+   },
+   "zh": {
+    "hit@1": 0.0,
+    "recall@3": 0.0,
+    "recall@5": 0.0,
+    "mrr": 0.024
+   }
+  },
+  "bm25:translated": {
+   "all": {
+    "hit@1": 0.729,
+    "recall@3": 0.837,
+    "recall@5": 0.889,
+    "mrr": 0.832
+   },
+   "ident": {
+    "hit@1": 0.8,
+    "recall@3": 0.925,
+    "recall@5": 0.95,
+    "mrr": 0.88
+   },
+   "task": {
+    "hit@1": 0.571,
+    "recall@3": 0.746,
+    "recall@5": 0.841,
+    "mrr": 0.73
+   },
+   "zh": {
+    "hit@1": 1.0,
+    "recall@3": 0.857,
+    "recall@5": 0.857,
+    "mrr": 1.0
+   }
+  },
+  "bge-small-en-v1.5": {
+   "all": {
+    "hit@1": 0.625,
+    "recall@3": 0.722,
+    "recall@5": 0.781,
+    "mrr": 0.729
+   },
+   "ident": {
+    "hit@1": 0.85,
+    "recall@3": 0.85,
+    "recall@5": 0.85,
+    "mrr": 0.888
+   },
+   "task": {
+    "hit@1": 0.619,
+    "recall@3": 0.794,
+    "recall@5": 0.857,
+    "mrr": 0.766
+   },
+   "zh": {
+    "hit@1": 0.0,
+    "recall@3": 0.143,
+    "recall@5": 0.357,
+    "mrr": 0.159
+   }
+  },
+  "hybrid:bge-small-en-v1.5": {
+   "all": {
+    "hit@1": 0.625,
+    "recall@3": 0.753,
+    "recall@5": 0.816,
+    "mrr": 0.729
+   },
+   "ident": {
+    "hit@1": 0.85,
+    "recall@3": 0.9,
+    "recall@5": 0.925,
+    "mrr": 0.896
+   },
+   "task": {
+    "hit@1": 0.619,
+    "recall@3": 0.77,
+    "recall@5": 0.865,
+    "mrr": 0.757
+   },
+   "zh": {
+    "hit@1": 0.0,
+    "recall@3": 0.286,
+    "recall@5": 0.357,
+    "mrr": 0.171
+   }
+  },
+  "paraphrase-multilingual-MiniLM-L12-v2": {
+   "all": {
+    "hit@1": 0.521,
+    "recall@3": 0.597,
+    "recall@5": 0.705,
+    "mrr": 0.645
+   },
+   "ident": {
+    "hit@1": 0.55,
+    "recall@3": 0.6,
+    "recall@5": 0.6,
+    "mrr": 0.639
+   },
+   "task": {
+    "hit@1": 0.571,
+    "recall@3": 0.627,
+    "recall@5": 0.778,
+    "mrr": 0.694
+   },
+   "zh": {
+    "hit@1": 0.286,
+    "recall@3": 0.5,
+    "recall@5": 0.786,
+    "mrr": 0.518
+   }
+  },
+  "hybrid:paraphrase-multilingual-MiniLM-L12-v2": {
+   "all": {
+    "hit@1": 0.583,
+    "recall@3": 0.701,
+    "recall@5": 0.868,
+    "mrr": 0.704
+   },
+   "ident": {
+    "hit@1": 0.6,
+    "recall@3": 0.725,
+    "recall@5": 0.925,
+    "mrr": 0.717
+   },
+   "task": {
+    "hit@1": 0.667,
+    "recall@3": 0.794,
+    "recall@5": 0.841,
+    "mrr": 0.765
+   },
+   "zh": {
+    "hit@1": 0.286,
+    "recall@3": 0.357,
+    "recall@5": 0.786,
+    "mrr": 0.482
+   }
+  },
+  "multilingual-e5-small": {
+   "all": {
+    "hit@1": 0.625,
+    "recall@3": 0.733,
+    "recall@5": 0.816,
+    "mrr": 0.743
+   },
+   "ident": {
+    "hit@1": 0.65,
+    "recall@3": 0.8,
+    "recall@5": 0.875,
+    "mrr": 0.759
+   },
+   "task": {
+    "hit@1": 0.619,
+    "recall@3": 0.675,
+    "recall@5": 0.794,
+    "mrr": 0.747
+   },
+   "zh": {
+    "hit@1": 0.571,
+    "recall@3": 0.714,
+    "recall@5": 0.714,
+    "mrr": 0.687
+   }
+  },
+  "hybrid:multilingual-e5-small": {
+   "all": {
+    "hit@1": 0.625,
+    "recall@3": 0.816,
+    "recall@5": 0.868,
+    "mrr": 0.766
+   },
+   "ident": {
+    "hit@1": 0.7,
+    "recall@3": 0.875,
+    "recall@5": 0.925,
+    "mrr": 0.816
+   },
+   "task": {
+    "hit@1": 0.571,
+    "recall@3": 0.794,
+    "recall@5": 0.865,
+    "mrr": 0.744
+   },
+   "zh": {
+    "hit@1": 0.571,
+    "recall@3": 0.714,
+    "recall@5": 0.714,
+    "mrr": 0.687
+   }
+  }
+ },
+ "cost": {
+  "bm25": {
+   "query_ms": 67.9,
+   "note": "per CLI process, incl. start-up"
+  },
+  "bge-small-en-v1.5": {
+   "chunks": 239,
+   "index_s": 10.17,
+   "query_ms": 3.7,
+   "max_seq_length": 512
+  },
+  "paraphrase-multilingual-MiniLM-L12-v2": {
+   "chunks": 239,
+   "index_s": 3.84,
+   "query_ms": 3.7,
+   "max_seq_length": 128
+  },
+  "multilingual-e5-small": {
+   "chunks": 239,
+   "index_s": 10.21,
+   "query_ms": 3.4,
+   "max_seq_length": 512
+  }
+ },
+ "misses@5": {
+  "bm25": [
+   "decision_needs_record",
+   "what stops two agents from overwriting each other's knowledge at the same time",
+   "知识过期如何判断",
+   "git 钩子 安装",
+   "搜索结果排序",
+   "原子发布 崩溃恢复",
+   "模型调用预算",
+   "敏感文件排除",
+   "多仓库工作区"
+  ],
+  "bm25:translated": [
+   "decision_needs_record",
+   "what stops two agents from overwriting each other's knowledge at the same time"
+  ],
+  "bge-small-en-v1.5": [
+   "XDG_STATE_HOME REPOWIKI_HOME",
+   "decision_needs_record",
+   "how do I add support for a new coding agent CLI",
+   "原子发布 崩溃恢复",
+   "模型调用预算",
+   "敏感文件排除",
+   "多仓库工作区"
+  ],
+  "hybrid:bge-small-en-v1.5": [
+   "decision_needs_record",
+   "what stops two agents from overwriting each other's knowledge at the same time",
+   "where is the code that talks to the language model API",
+   "原子发布 崩溃恢复",
+   "模型调用预算",
+   "敏感文件排除",
+   "多仓库工作区"
+  ],
+  "paraphrase-multilingual-MiniLM-L12-v2": [
+   "ExtractEntry BEGIN marker",
+   "Retry-After",
+   "REPOWIKI_HOOK_ACTIVE",
+   "WorkTreeFingerprint",
+   "XDG_STATE_HOME REPOWIKI_HOME",
+   "api_key_env max_requests",
+   "decision_needs_record",
+   "how do I add support for a new coding agent CLI",
+   "which files are skipped as generated or vendored",
+   "external agent modifies files during generation",
+   "are CRLF line endings treated as a change",
+   "知识过期如何判断"
+  ],
+  "hybrid:paraphrase-multilingual-MiniLM-L12-v2": [
+   "decision_needs_record",
+   "what stops two agents from overwriting each other's knowledge at the same time",
+   "how do I add support for a new coding agent CLI",
+   "知识过期如何判断"
+  ],
+  "multilingual-e5-small": [
+   "Retry-After",
+   "decision_needs_record",
+   "what stops two agents from overwriting each other's knowledge at the same time",
+   "how do I add support for a new coding agent CLI",
+   "敏感文件排除"
+  ],
+  "hybrid:multilingual-e5-small": [
+   "decision_needs_record",
+   "what stops two agents from overwriting each other's knowledge at the same time",
+   "how do I add support for a new coding agent CLI",
+   "敏感文件排除"
+  ]
+ }
+}

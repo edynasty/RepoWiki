@@ -1,0 +1,165 @@
+# Changelog
+
+All notable changes to RepoWiki are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
+intends to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+RepoWiki is pre-1.0: minor versions may change behavior and on-disk formats.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-04
+
+First public release of RepoWiki.
+
+### Added
+
+- Independent CLI and runtime namespace `rwiki` (`cmd/rwiki`, `.rwiki/`,
+  `RWIKI_*`, `skills/rwiki`, `# >>> rwiki >>>` hooks) preserving the RepoWiki
+  project name while avoiding ecosystem collisions (ADR-0008).
+- Typed, evidence-linked knowledge entries stored as Markdown with a YAML
+  header under `.rwiki/knowledge/<id>.md`, validated and stamped before
+  publication.
+- Freshness computed from source contents at query time: every citation
+  records a content hash and line-anchored text, so an entry is reported
+  `fresh`, `stale` (including citations invalidated by ignore rules) or
+  `unknown` without hooks, a database or a daemon.
+- In-memory BM25F index over ids, titles, tags, summaries, headings, cited
+  paths and bodies, built per process; no embeddings, SQLite or background
+  service.
+- Progressive-loading CLI: `overview` (catalog), `search` (ranked summaries
+  and sections, with `--path`), `read` (one entry or section, or with
+  `--editable` the entry file ready to edit and resubmit), `sources` (cited
+  evidence, freshness and one diff per changed file), `explain-path` (ignore
+  and security policy diagnostics), plus `status`, `plan`, `verify`, `submit`,
+  `delete`, `export`, `config` and `init`.
+- Deterministic planner that discovers modules and emits tasks (brief plus
+  files to read first) for missing, stale and drifted knowledge.
+- Unified Executor Profile configuration (`executors:` + `default_executor` +
+  `--executor <profile>`) supporting Interactive Skill, Agent CLI executors
+  (`codex` with read-only sandbox/JSONL usage/inherited auth, `omp`, `claude`,
+  custom CLIs), and Direct API executors (`openai-chat` and `openai-responses`
+  protocols decoupled from vendor), with layered budgets and honest metering
+  (`exact`/`estimated` pre-enforced vs `observed`/`unmeasured` external CLI
+  usage) (ADR-0009).
+- Universal Ignore Policy Engine (`github.com/bmatcuk/doublestar/v4`, pure Go,
+  no `rg` dependency) with automatic discovery of `.gitignore` (root, nested,
+  Monorepo ancestors), Git local/global excludes (including worktrees),
+  `.ignore`, `.rgignore`, `.repowikiignore`, `.rwikiignore`, and opt-in
+  `ignore_files:` (`.cursorignore`, `.aiderignore`, `.geminiignore`,
+  `.dockerignore`, etc.), non-overridable security hard limits, Git tracked vs
+  knowledge exclusion semantics, and immediate citation invalidation
+  (ADR-0010).
+- Git hooks that either journal changes for lazy updates or, when enabled
+  per repository (`rwiki.autoupdate`), start a detached bounded update;
+  foreign hook content is preserved.
+- Multi-repository workspaces with member discovery, aggregate status and
+  cross-member search.
+- One Agent Skill (`rwiki`) installed for Codex, Claude Code,
+  Gemini/Antigravity, OpenCode, OMP and Cursor.
+- Knowledge export (`rwiki-export.json`) for publishing or other tools.
+- Linux, macOS and Windows builds for amd64 and arm64, with `CGO_ENABLED=0`,
+  `-trimpath`, stripped binaries and checksums.
+
+### Security
+
+- No telemetry, analytics or update checks. RepoWiki makes no network request
+  unless the user runs generation against a configured model endpoint or
+  agent CLI.
+- Repository-local `.rwiki/config.yaml` rejects unknown fields and cannot
+  specify external commands, model URLs, API keys, or auto-update consent.
+- Production `rwiki` never reads or copies external agent credentials and
+  strips `RWIKI_LLM_*` and configured `api_key_env` variables from agent
+  subprocesses.
+- Path confinement, symlink rejection, internal metadata exclusion (`.git`,
+  `.rwiki`, `.repowiki`), and secret-file exclusion cannot be overridden by
+  any ignore negation or project config.
+
+### Cache-aware execution & runtime observability (`feat/cache-aware-execution`)
+
+- Keep program rules separate from repository data. Optional cache controls and
+  final-turn tool retention depend on the model route, not just the protocol.
+- Keep sent messages unchanged within an epoch. When context resets, retain
+  the active repair instruction and latest tool batch; evicted evidence can be
+  read again.
+- Schedule isolated tasks with worker affinity, work-stealing and bounded
+  startup staggering (`--strategy`).
+- Distinguish HTTP attempts, external CLI invocations and reported turns.
+  Report cache coverage and exact-route reference costs separately from actual
+  billing; missing usage is not a zero cache hit.
+- Inspect redacted run history with read-only `rwiki runs` and `rwiki logs`.
+  Live output supports TTY, plain, JSON and JSONL; evidence gaps and write
+  failures are distinct from knowledge publication failures.
+
+### Fixed
+
+- Direct API client sends explicit `"stream": false` on `openai-chat`
+  requests (matching `openai-responses`) and natively aggregates forced
+  `text/event-stream` (SSE) Chat Completions responses (`internal/llm/sse.go`).
+  A streamed Chat reply is accepted only when the selected choice reports a
+  terminal `finish_reason` (`stop` or `tool_calls`), the stream ends with
+  `[DONE]`, and every tool call has an ID, a name and complete JSON-object
+  arguments; `reasoning_content`, parallel/fragmented `tool_calls` and trailing
+  `usage` are preserved. Framing is bounded per line, event and count, and a
+  usage-only frame may repeat or add fields but never revise an earlier count.
+  Once an HTTP 2xx body has arrived, truncated streams (`truncated_sse`),
+  malformed or inconsistent frames (`invalid_sse`), in-stream errors
+  (`provider_error`) and bodies that do not finish (`incomplete_response`) are
+  rejected without resending the request. `openai-responses` remains JSON-only
+  and rejects a streamed body (`unsupported_response_stream`).
+- `CacheTelemetry` (`apiUsageWithExtras`) models the top-level
+  `cached_tokens` gateway alias alongside `cache_read_input_tokens`, DeepSeek
+  (`prompt_cache_hit_tokens`/`prompt_cache_miss_tokens`) and nested OpenAI
+  fields on both protocols, and fails closed (`cache_anomaly`, not measured) on
+  any non-zero disagreement, negative value, cache read above the prompt, or
+  contradictory hit/miss partition. On `openai-chat`, a zero read alias is
+  treated as a serializer placeholder only when a complete, self-consistent
+  OpenAI+DeepSeek packet independently proves the partition; `openai-responses`
+  stays strict because no such partition has been observed there. Native counts
+  always win over a positive alias, and cache-write aliases stay strict (no
+  independent write partition can prove a zero). Each conflict or tolerated
+  zero keeps its provenance as fixed field names and numeric values, exposed
+  per request as `cache.anomaly` plus `cache.fields[]` entries with `name`,
+  `tokens` and `compatibility_zero`.
+- Automatic updates inherit the configured executor when no overrides are
+  supplied. Invalid configuration is reported by `config show` and `doctor`
+  instead of crashing; `doctor` still reports independent checks.
+- Project and Git-designated ignore rule files obey unified normalized
+  security-path checks (Unix absolute, Windows drive/UNC, raw and resolved
+  paths) before reading. The external executor detects changes to the effective
+  Git hooks and fast-rejects hooks directories that contain the work tree or
+  name a filesystem/volume root.
+- `.rwiki` real-directory confinement (`os.OpenRoot`, `Lstat`, `O_NONBLOCK`,
+  `SameFile`, and 4 MiB entry/manifest bounds) and sanitized YAML parse errors
+  are enforced uniformly across project discovery/config, workspace
+  discovery/config, `engine.load` (via `Store.Read`), `rwiki doctor` (via
+  `Store.TxnStatus`), and the entire `store.Store` read, publish, backup,
+  delete, quarantine, and recovery lifecycle (reusing shared helpers in `fsx`,
+  `atomicfs`, and `flock`).
+- Git-configured `core.excludesFile` and `core.hooksPath` use NUL-terminated
+  `git config --path --null --get` with work-tree-relative resolution,
+  platform-aware line trimming (preserving legal trailing spaces and Unix CRs),
+  explicit empty-string vs unset semantics for XDG fallback, sanitized
+  `RefusedSources` reporting for intentional security refusals, and raw-byte
+  SHA-256 (`hashRawBytes`) in `WorkTreeFingerprint` so LF ↔ CRLF hook mutations
+  are always detected.
+- Direct API generation enforces a unified pre-dispatch request admission gate
+  in `(*llm.Client).Complete` for both `openai-chat` and `openai-responses`
+  (initial, direct, tool-loop, post-compaction, repair, final no-tool, and
+  retry requests), rejecting over-budget requests before HTTP dispatch or
+  `Meter` charging, aligning compaction and multi-tool wire shrinking with the
+  exact serialized JSON body while preserving all RC-06 visibility, dedup,
+  pairing, and UTF-8 invariants.
+- `fsx.Root` validates parent directories and target regular-file/directory
+  types before opening (with `O_NONBLOCK` on Unix and post-open `SameFile`
+  checks), preventing FIFOs, sockets, devices, or non-regular entries from
+  blocking execution.
+- Export refuses linked output paths and prunes only unchanged outputs
+  recorded by the previous export.
+- Direct API generation re-reads source when its earlier result is no longer
+  available to the model, protects the entire latest tool batch during
+  compaction with deterministic context-bounded batch truncation and UTF-8
+  safety, guards `ReadLog` against `nil` panics while failing closed on
+  missing read logs, and fixes the legacy `rwiki workspace init` hint.
+
+[Unreleased]: https://github.com/edynasty/RepoWiki/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/edynasty/RepoWiki/releases/tag/v0.1.0

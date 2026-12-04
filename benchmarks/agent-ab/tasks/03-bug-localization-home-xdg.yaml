@@ -1,0 +1,47 @@
+# Answer key verified against the pinned fixture:
+#   internal/project/project.go:213-232  Home() returns RWIKI_HOME, else
+#     filepath.Join(XDG_STATE_HOME, "rwiki"), else
+#     ~/.local/state/rwiki. The one-line bug changes only the XDG branch.
+#   internal/project/project_test.go  TestHomePrecedence/XDG_STATE_HOME
+#     expects filepath.Join(xdg, "rwiki"); the other subtests do not take
+#     that branch, so they still pass.
+id: bug-localization-home-xdg
+category: bug_localization
+mode: question
+prompt: |
+  `go test ./internal/project -run TestHomePrecedence` fails in this checkout.
+  The failing subtest and message are:
+
+  --- FAIL: TestHomePrecedence/XDG_STATE_HOME
+      project_test.go: Home = "/tmp/.../repo", <nil>; want "/tmp/.../rwiki"
+
+  A one-line code regression caused this. Identify the exact file and the Go
+  function that contains the bug, state what the environment variable should
+  map to, and explain why the other subtests still pass. Cite the file
+  path (repository-relative).
+setup:
+  commands: []
+  patch: |
+    diff --git a/internal/project/project.go b/internal/project/project.go
+    --- a/internal/project/project.go
+    +++ b/internal/project/project.go
+    @@ -221,8 +221,8 @@ func Home() (string, error) {
+     			return filepath.Join(d, "rwiki"), nil
+     		}
+     	}
+     	if x := os.Getenv("XDG_STATE_HOME"); x != "" && filepath.IsAbs(x) {
+    -		return filepath.Join(x, "rwiki"), nil
+    +		return filepath.Join(x, "repo"), nil
+     	}
+     	u, err := os.UserHomeDir()
+     	if err != nil {
+grading:
+  must_mention:
+    - "internal/project/project.go"
+    - "(?i)\\bHome\\b"
+    - "(?i)xdg_state_home"
+    - "(?i)rwiki"
+  must_not_mention: []
+  must_cite_files:
+    - internal/project/project.go
+  check: ""

@@ -1,0 +1,36 @@
+# Answer key verified against the pinned fixture:
+#   internal/project/project.go:3-5   knowledge lives in
+#     <root>/.rwiki/knowledge; derived state lives in a per-user home
+#   internal/project/project.go:213-232  Home() = RWIKI_HOME, else
+#     XDG_STATE_HOME/rwiki, else ~/.local/state/rwiki
+#   internal/project/project.go:75-79  StateDir keyed by the work-tree path
+#   internal/index/tokenize.go:2-5    in-memory BM25F index rebuilt on every
+#     invocation; explicitly no persistent index
+#   internal/index/index.go:11-23    BM25F field weights (id 3, title 4,
+#     tags 3, summary 2, headings 2, paths 1.5, body 1; k1=1.2, b=0.75)
+id: architecture-storage-and-ranking
+category: architecture
+mode: question
+prompt: |
+  Explain where this project keeps its knowledge and its derived state, and
+  how search ranking is built. Cover all four points: the source-of-truth
+  directory, where per-user derived state lives and how it is keyed, whether
+  the search index is persisted between invocations, and the ranking algorithm
+  and field weighting. Cite repository-relative files.
+setup:
+  commands: []
+  patch: ""
+grading:
+  must_mention:
+    - "BM25F"
+    - "\\.rwiki/knowledge"
+    - "(?i)in-memory"
+    - "(?i)rebuil|per invocation"
+    - "(?i)XDG_STATE_HOME|RWIKI_HOME|\\.local/state"
+    - "(?i)no persistent|not persisted|without a persistent"
+  must_not_mention: []
+  must_cite_files:
+    - internal/project/project.go
+    - internal/index/index.go
+    - internal/index/tokenize.go
+  check: ""

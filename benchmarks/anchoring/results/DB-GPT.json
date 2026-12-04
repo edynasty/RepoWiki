@@ -1,0 +1,117 @@
+{
+ "repo": "DB-GPT",
+ "base": "274080743e71",
+ "head": "a207640ff201",
+ "baseDate": "2023-10-10",
+ "headDate": "2024-03-14",
+ "windowCommits": 241,
+ "sourceFilesAtBase": 363,
+ "sourceFilesModified": 362,
+ "filesSampledPerHorizon": {
+  "1": 200,
+  "20": 1,
+  "5": 33
+ },
+ "cells": {
+  "10 lines @ +1": {
+   "n": 200,
+   "gitTouched": 27,
+   "fileStale": 98,
+   "linesStale": 60,
+   "anchorStale": 27,
+   "anchorMoved": 33,
+   "relocated": 0,
+   "anchorFalseStale": 0,
+   "deleted": 102
+  },
+  "10 lines @ +20": {
+   "n": 1,
+   "gitTouched": 0,
+   "fileStale": 1,
+   "linesStale": 1,
+   "anchorStale": 0,
+   "anchorMoved": 1,
+   "relocated": 0,
+   "anchorFalseStale": 0,
+   "deleted": 0
+  },
+  "10 lines @ +5": {
+   "n": 33,
+   "gitTouched": 13,
+   "fileStale": 25,
+   "linesStale": 23,
+   "anchorStale": 13,
+   "anchorMoved": 10,
+   "relocated": 0,
+   "anchorFalseStale": 0,
+   "deleted": 8
+  },
+  "30 lines @ +1": {
+   "n": 158,
+   "gitTouched": 56,
+   "fileStale": 90,
+   "linesStale": 70,
+   "anchorStale": 56,
+   "anchorMoved": 14,
+   "relocated": 0,
+   "anchorFalseStale": 0,
+   "deleted": 68
+  },
+  "30 lines @ +20": {
+   "n": 1,
+   "gitTouched": 0,
+   "fileStale": 1,
+   "linesStale": 1,
+   "anchorStale": 0,
+   "anchorMoved": 1,
+   "relocated": 0,
+   "anchorFalseStale": 0,
+   "deleted": 0
+  },
+  "30 lines @ +5": {
+   "n": 32,
+   "gitTouched": 19,
+   "fileStale": 24,
+   "linesStale": 24,
+   "anchorStale": 19,
+   "anchorMoved": 5,
+   "relocated": 0,
+   "anchorFalseStale": 0,
+   "deleted": 8
+  },
+  "80 lines @ +1": {
+   "n": 90,
+   "gitTouched": 34,
+   "fileStale": 52,
+   "linesStale": 39,
+   "anchorStale": 34,
+   "anchorMoved": 5,
+   "relocated": 0,
+   "anchorFalseStale": 0,
+   "deleted": 38
+  },
+  "80 lines @ +20": {
+   "n": 1,
+   "gitTouched": 1,
+   "fileStale": 1,
+   "linesStale": 1,
+   "anchorStale": 1,
+   "anchorMoved": 0,
+   "relocated": 0,
+   "anchorFalseStale": 0,
+   "deleted": 0
+  },
+  "80 lines @ +5": {
+   "n": 26,
+   "gitTouched": 18,
+   "fileStale": 21,
+   "linesStale": 20,
+   "anchorStale": 18,
+   "anchorMoved": 2,
+   "relocated": 0,
+   "anchorFalseStale": 0,
+   "deleted": 5
+  }
+ },
+ "checkNsPerCitation": 57347.04472843451
+}

@@ -1,0 +1,4 @@
+# RepoWiki project configuration. Committed with the project; see
+# https://github.com/edynasty/RepoWiki/blob/main/docs/CLI.md#configuration
+version: 1
+language: en

@@ -1,0 +1,39 @@
+# Answer key verified against the pinned fixture:
+#   internal/store/store.go:1-12   publication protocol: write new files under
+#     .rwiki/.txn/<id>/new/, then manifest.json (the commit point); back up
+#     replaced/deleted entries; rename new files over targets; remove txn dir.
+#     Recover rolls a manifest forward, discards a txn without one, so the
+#     directory holds either the old or the new version of the whole set.
+#   internal/store/store.go:273-331  Publish
+#   internal/store/store.go:332-400  Recover / recoverLocked
+#   internal/store/store.go:548-560  flock-based lock, ErrBusy
+#   internal/engine/submit.go:38-42  nothing published unless every entry is accepted
+#   internal/engine/submit.go (stamp before validate/publish) and
+#     internal/engine/verify.go:70-111  evidence validation
+id: long-horizon-publication-protocol
+category: long_horizon_reuse
+mode: question
+prompt: |
+  Describe the exact publication protocol used when knowledge entries are
+  submitted. Cover, in order: the files written before the commit point, what
+  makes a publication durable, how a crash is recovered (forward vs discard),
+  the guarantee that holds after a crash, how concurrent publishers are
+  handled, and where previous versions are kept. Cite repository-relative
+  files.
+setup:
+  commands: []
+  patch: ""
+grading:
+  must_mention:
+    - "(?i)manifest"
+    - "(?i)transaction|\\btxn\\b"
+    - "(?i)recover"
+    - "(?i)rename"
+    - "(?i)crash"
+    - "(?i)backup"
+    - "(?i)lock|flock"
+  must_not_mention: []
+  must_cite_files:
+    - internal/store/store.go
+    - internal/engine/submit.go
+  check: ""

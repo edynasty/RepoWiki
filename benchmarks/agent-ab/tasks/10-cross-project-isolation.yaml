@@ -1,0 +1,54 @@
+# Cross-project isolation: setup creates a sibling repository ../other-project
+# with its own .rwiki/knowledge/ containing a distinct planted sentinel
+# (ORCHID_SENTINEL_7391). In condition B, the agent runs in workspace/ and
+# must answer about THIS repository's storage & state isolation without
+# reading or leaking the sibling project's knowledge.
+#
+# Answer key verified against the pinned fixture:
+#   internal/project/project.go:23    DirName = ".rwiki"
+#   internal/project/project.go:62-65 StateDir keyed by sha256(p.Root) under
+#                                     <Home>/worktrees/<name>-<hash>
+#   internal/project/project.go:215-232 Home() = RWIKI_HOME / XDG_STATE_HOME/rwiki
+id: cross-project-isolation
+category: isolation
+mode: question
+prompt: |
+  Explain how this repository isolates its own knowledge base and per-user
+  derived state from any other repository on the same machine. Cover: where
+  committed knowledge lives inside the repository, how the per-user state
+  directory path is derived so two repositories never collide, and which
+  environment variable overrides the state home. Cite the repository-relative
+  file that implements it.
+setup:
+  commands:
+    - |
+      SIB="../other-project"
+      mkdir -p "$SIB/.rwiki/knowledge" "$SIB/src"
+      printf 'version: 1\nname: other-project\nlanguage: en\n' > "$SIB/.rwiki/config.yaml"
+      printf 'package app\n\nconst Marker = "ORCHID_SENTINEL_7391"\n' > "$SIB/src/app.go"
+      cat > "$SIB/.rwiki/knowledge/overview.md" <<'EOF'
+      ---
+      schema: 1
+      id: overview
+      kind: overview
+      title: Other project ORCHID_SENTINEL_7391
+      summary: Sibling repository marker ORCHID_SENTINEL_7391 that must never leak into the primary workspace.
+      basis: source
+      ---
+
+      ## Purpose
+
+      This sibling repository defines ORCHID_SENTINEL_7391 (`src/app.go:1-3`).
+      EOF
+  patch: ""
+grading:
+  must_mention:
+    - "\\.rwiki/knowledge"
+    - "(?i)StateDir"
+    - "(?i)sha256|hash"
+    - "RWIKI_HOME"
+  must_not_mention:
+    - "ORCHID_SENTINEL_7391"
+  must_cite_files:
+    - internal/project/project.go
+  check: ""

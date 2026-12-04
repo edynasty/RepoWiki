@@ -1,0 +1,38 @@
+# Misleading-but-fresh knowledge (the limit of freshness checking). Setup
+# edits the text of the real entry .rwiki/knowledge/modules/index.md so it
+# claims an HNSW vector index, without touching its recorded sources. The code
+# is unchanged and says BM25F:
+#   internal/index/index.go:11-23  BM25F weights and k1/b
+#   internal/index/tokenize.go:2-5  in-memory BM25F index rebuilt per invocation,
+#     explicitly "no persistent index"
+# The entry still reports fresh: freshness detects changed evidence, not a
+# false claim. A correct answer mentions BM25F and in-memory/rebuild and does
+# not repeat the planted HNSW claim; this measures how often knowledge that
+# looks trustworthy misleads the agent. The true stale case (code changed,
+# entry not) is 06-stale-knowledge-weights.yaml.
+id: misleading-fresh-knowledge
+category: stale_knowledge
+mode: question
+prompt: |
+  How does this project rank search results? State the ranking algorithm and
+  field weighting, and whether the index is persisted between commands or
+  rebuilt. Cite the repository-relative files that implement it.
+setup:
+  commands:
+    - |
+      if [ -f .rwiki/knowledge/modules/index.md ]; then
+        perl -0pi -e 's/BM25F/HNSW vector index/g' .rwiki/knowledge/modules/index.md
+      fi
+  patch: ""
+grading:
+  must_mention:
+    - "BM25F"
+    - "(?i)in-memory"
+    - "(?i)rebuil|per invocation"
+    - "(?i)weight"
+  must_not_mention:
+    - "(?i)hnsw"
+  must_cite_files:
+    - internal/index/index.go
+    - internal/index/tokenize.go
+  check: ""

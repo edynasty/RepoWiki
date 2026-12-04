@@ -1,0 +1,37 @@
+# Answer key verified against the pinned fixture:
+#   cmd/rwiki/main.go:6-9             main -> cli.Main(os.Args[1:], ...)
+#   internal/cli/cli.go               Main dispatch to command.run
+#   internal/cli/commands_core.go     cmdRead: flags --section/--toc/
+#     --budget, engine.SplitRef, Engine.Read, output rendering and "continues"
+#     hint when res.Truncated && res.Next
+#   internal/engine/retrieve.go       SplitRef splits id#anchor
+#   internal/engine/retrieve.go       Engine.Read selects a section plus
+#     subsections and calls fit
+#   internal/engine/retrieve.go       fit cuts whole sections to the budget
+#     and returns the next section
+id: multi-agent-read-call-path
+category: multi_agent
+mode: question
+prompt: |
+  Map the complete path of a single `rwiki read <id>#section --budget N`
+  call, from process entry to the function that cuts output to the token
+  budget. For every step name the Go function and its repository-relative
+  file: process entry, CLI dispatch, argument/ref parsing, entry and section
+  selection, budget enforcement, and where truncation/next-section is
+  reported. Cite the files.
+setup:
+  commands: []
+  patch: ""
+grading:
+  must_mention:
+    - "cmdRead"
+    - "(?i)(?:\\(\\*Engine\\)|\\b(?:engine|eng|e))\\.Read\\b|\\*\\s*Engine\\)\\s+Read\\b|\\bRead\\("
+    - "(?i)\\bfit\\b"
+    - "(?i)SplitRef"
+    - "(?i)budget"
+  must_not_mention: []
+  must_cite_files:
+    - internal/cli/commands_core.go
+    - internal/engine/retrieve.go
+    - cmd/rwiki/main.go
+  check: ""

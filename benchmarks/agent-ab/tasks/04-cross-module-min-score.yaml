@@ -1,0 +1,66 @@
+# Answer key verified against the pinned fixture:
+#   internal/engine/retrieve.go:197-271  Search ranks via index, filters by
+#     kind/path, applies limit and budget. index.Hit.Score is the BM25 score.
+#   internal/engine/retrieve.go:183-195  SearchOptions (Query/Kinds/Path/
+#     Limit/Budget/Sections)
+#   internal/cli/commands_core.go:190-235  cmdSearch flag wiring
+#   internal/cli/cli.go:23-33  command's args string shown by top-level help
+# The check command runs the injected test (which uses the existing
+# fixtureEngine helper) and confirms `search --help` lists --min-score.
+id: cross-module-min-score
+category: cross_module_change
+mode: change
+prompt: |
+  Implement an optional minimum score for the repository's `search` command.
+
+  Requirements:
+  1. `engine.SearchOptions` gains `MinScore float64`. When it is > 0, hits
+     whose ranking score (`index.Hit.Score`) is below the threshold are dropped
+     after ranking and before limit/budget truncation. `MinScore` 0 keeps
+     today's behaviour.
+  2. The CLI `rwiki search` gains `--min-score N` (float, default 0),
+     forwarding it through `engine.SearchOptions`.
+  3. `rwiki search --help` must mention `--min-score`.
+
+  Work in this checkout. The repository already contains
+  `internal/engine/ab_min_score_test.go`; it must pass.
+setup:
+  commands: []
+  patch: |
+    diff --git a/internal/engine/ab_min_score_test.go b/internal/engine/ab_min_score_test.go
+    new file mode 100644
+    --- /dev/null
+    +++ b/internal/engine/ab_min_score_test.go
+    @@ -0,0 +1,26 @@
+    +package engine_test
+    +
+    +import (
+    +	"context"
+    +	"testing"
+    +
+    +	"github.com/edynasty/RepoWiki/internal/engine"
+    +)
+    +
+    +func TestABMinScore(t *testing.T) {
+    +	e := fixtureEngine(t)
+    +	res, err := e.Search(context.Background(), engine.SearchOptions{Query: "parser", MinScore: 1e9})
+    +	if err != nil {
+    +		t.Fatalf("Search with MinScore: %v", err)
+    +	}
+    +	if len(res.Hits) != 0 {
+    +		t.Fatalf("MinScore 1e9 returned %d hits, want 0", len(res.Hits))
+    +	}
+    +	res, err = e.Search(context.Background(), engine.SearchOptions{Query: "parser"})
+    +	if err != nil {
+    +		t.Fatalf("Search: %v", err)
+    +	}
+    +	if len(res.Hits) == 0 {
+    +		t.Fatalf("Search returned no hits")
+    +	}
+    +}
+grading:
+  must_mention: []
+  must_not_mention: []
+  must_cite_files: []
+  check: |
+    go test ./internal/engine -run '^TestABMinScore$' && go run ./cmd/rwiki search --help 2>&1 | grep -q -- '--min-score'

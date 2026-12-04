@@ -1,0 +1,62 @@
+# Answer key verified against the pinned fixture:
+#   internal/engine/retrieve.go:205-208  Limit <= 0 becomes DefaultSearchLimit
+#     (8, retrieve.go:19-25), so -1 currently behaves like the default.
+#   internal/engine/retrieve.go:236-272  limit/budget truncation loop sets
+#     res.Truncated.
+#   internal/cli/commands_core.go:194  --limit help text ("maximum results
+#     (default 8)")
+# The injected test builds 12 matching entries (more than the default 8) and
+# asserts Limit -1 returns all of them without truncation.
+id: incremental-update-unlimited-limit
+category: incremental_update
+mode: change
+prompt: |
+  Change `Engine.Search` so `SearchOptions.Limit == -1` means unlimited: every
+  matching hit is returned and `Search.Result.Truncated` stays false when
+  nothing was cut. `Limit` 0 must keep the default (8) and positive limits are
+  unchanged. Also update the `rwiki search --limit` help text to document
+  `-1` as unlimited. The repository already contains
+  `internal/engine/ab_limit_test.go`; it must pass.
+setup:
+  commands: []
+  patch: |
+    diff --git a/internal/engine/ab_limit_test.go b/internal/engine/ab_limit_test.go
+    new file mode 100644
+    --- /dev/null
+    +++ b/internal/engine/ab_limit_test.go
+    @@ -0,0 +1,29 @@
+    +package engine_test
+    +
+    +import (
+    +	"context"
+    +	"fmt"
+    +	"testing"
+    +
+    +	"github.com/edynasty/RepoWiki/internal/engine"
+    +	"github.com/edynasty/RepoWiki/internal/knowledge"
+    +)
+    +
+    +func TestABIncrementalUnlimited(t *testing.T) {
+    +	e, _ := newPlainEngine(t, map[string]string{"a.txt": "a"})
+    +	var entries []*knowledge.Entry
+    +	for i := 0; i < 12; i++ {
+    +		entries = append(entries, entryWith(fmt.Sprintf("modules/m%02d", i), knowledge.KindModule,
+    +			fmt.Sprintf("Parser %02d", i), "parser module", "# Parser\nBody.", knowledge.Source{Path: "a.txt"}))
+    +	}
+    +	if res := submit(t, e, engine.SubmitOptions{}, entries...); !res.Published {
+    +		t.Fatalf("fixture publication = %+v", res)
+    +	}
+    +	res, err := e.Search(context.Background(), engine.SearchOptions{Query: "parser", Limit: -1})
+    +	if err != nil {
+    +		t.Fatalf("Search: %v", err)
+    +	}
+    +	if res.Truncated || len(res.Hits) != res.Total {
+    +		t.Fatalf("Limit -1 returned %d of %d hits (truncated=%v), want all", len(res.Hits), res.Total, res.Truncated)
+    +	}
+    +}
+grading:
+  must_mention: []
+  must_not_mention: []
+  must_cite_files: []
+  check: |
+    go test ./internal/engine -run '^TestABIncrementalUnlimited$' && go run ./cmd/rwiki search --help 2>&1 | grep -qi 'unlimited'

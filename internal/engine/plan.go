@@ -1,0 +1,106 @@
+package engine
+
+import (
+	"context"
+
+	"github.com/edynasty/RepoWiki/internal/evidence"
+	"github.com/edynasty/RepoWiki/internal/plan"
+)
+
+// ProjectFiles lists policy-allowed files with their sizes.
+func (e *Engine) ProjectFiles(ctx context.Context) ([]plan.File, error) {
+	paths, err := e.Root.Files(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]plan.File, 0, len(paths))
+	for _, p := range paths {
+		info, err := e.Root.Stat(p)
+		if err != nil {
+			continue
+		}
+		out = append(out, plan.File{Path: p, Size: info.Size()})
+	}
+	return out, nil
+}
+
+// Plan computes the knowledge tasks for the project.
+func (e *Engine) Plan(ctx context.Context, includeCurated bool) (*plan.Result, error) {
+	return e.plan(ctx, includeCurated, true)
+}
+
+// plan builds the task list. Without freshness it skips hashing every cited
+// file: create tasks do not depend on it, refresh and extend tasks do.
+func (e *Engine) plan(ctx context.Context, includeCurated, freshness bool) (*plan.Result, error) {
+	if err := e.load(); err != nil {
+		return nil, err
+	}
+	files, err := e.ProjectFiles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var existing []plan.Existing
+	for _, it := range e.items {
+		if it.Err != nil {
+			continue
+		}
+		ex := plan.Existing{ID: it.ID, Kind: it.Entry.Kind, Scope: it.Entry.Scope, Managed: it.Entry.Managed, Cited: it.Entry.SourcePaths()}
+		if freshness {
+			f := e.Freshness(ctx, it)
+			ex.Drifted = f.Drift != nil
+			if f.State == evidence.Stale {
+				ex.Stale = f.StaleSources()
+			}
+		}
+		existing = append(existing, ex)
+	}
+	return plan.Build(plan.Inputs{
+		Files:          files,
+		Existing:       existing,
+		Modules:        plan.Options{Explicit: e.P.Config.Modules},
+		IncludeCurated: includeCurated,
+	}), nil
+}
+
+// relatedResolver tells whether a related id names an entry, one in the
+// same submission, or one the plan will create: while a knowledge base is
+// being built, links to planned entries are expected and not reported.
+type relatedResolver struct {
+	e       *Engine
+	ctx     context.Context
+	extra   func(id string) bool
+	planned map[string]bool
+}
+
+func (r *relatedResolver) known(id string) bool {
+	if _, ok := r.e.byID[id]; ok || (r.extra != nil && r.extra(id)) {
+		return true
+	}
+	if r.planned == nil {
+		r.planned = map[string]bool{}
+		if p, err := r.e.plan(r.ctx, true, false); err == nil {
+			for _, t := range p.Tasks {
+				if t.Action == plan.ActionCreate {
+					r.planned[t.ID] = true
+				}
+			}
+		}
+	}
+	return r.planned[id]
+}
+
+// Summary condenses a plan for status output.
+func Summary(r *plan.Result) *PlanSummary {
+	s := &PlanSummary{}
+	for _, t := range r.Tasks {
+		switch t.Action {
+		case plan.ActionCreate:
+			s.Missing++
+		case plan.ActionRefresh:
+			s.Stale++
+		case plan.ActionExtend:
+			s.Drifted++
+		}
+	}
+	return s
+}

@@ -1,0 +1,32 @@
+# Answer key verified against the pinned fixture:
+#   internal/engine/status.go:14-30  StatusResult fields (Knowledge Counts,
+#     Stale, Unknown, Invalid, Uncommitted, Dirty, Plan, Hooks, Pending, Next)
+#   internal/engine/status.go:58-88  counts, stale/unknown collection,
+#     Uncommitted entries, Next hints
+#   internal/evidence/freshness.go:22-34  fresh/stale/unknown states
+#   internal/evidence/freshness.go:96-110  StaleSources = changed or missing
+#   internal/evidence/freshness.go:140+  Check(): a file source with no
+#     recorded/checkable version leaves fresh as unknown
+id: understanding-status
+category: understanding
+mode: question
+prompt: |
+  Explain what `rwiki status` reports for an initialised project. Cover:
+  which freshness values it distinguishes, what makes an entry stale rather
+  than unknown, and which status fields surface uncommitted work-tree changes
+  and outstanding plan work. Cite the repository-relative files you used.
+setup:
+  commands: []
+  patch: ""
+grading:
+  must_mention:
+    - "(?i)\\bstale\\b"
+    - "(?i)\\bunknown\\b"
+    - "(?i)\\binvalid\\b"
+    - "(?i)uncommitted"
+    - "(?i)plan"
+  must_not_mention: []
+  must_cite_files:
+    - internal/engine/status.go
+    - internal/evidence/freshness.go
+  check: ""
