@@ -107,10 +107,13 @@ func isPositivelyTransientContention(err error, root *os.Root, dirPath, base str
 	// ERROR_ACCESS_DENIED both for permanent ACL/read-only denials AND when an
 	// existing reader holds the target open without FILE_SHARE_DELETE (such as
 	// Go's raw os.ReadFile). Reject non-regular/read-only targets first, then
-	// probe DELETE access on the target directly:
-	// - Permanent ACL denial fails CreateFile(DELETE) with ERROR_ACCESS_DENIED -> no retry.
-	// - Active non-FILE_SHARE_DELETE reader fails CreateFile(DELETE) with ERROR_SHARING_VIOLATION -> retry.
-	// - Just-released transient reader lets CreateFile(DELETE) succeed (proving ACL is granted) -> retry.
+	// probe DELETE access on the target directly and retry ONLY on affirmative
+	// sharing/locking evidence:
+	// - Active non-FILE_SHARE_DELETE reader fails CreateFile(DELETE) with
+	//   ERROR_SHARING_VIOLATION / ERROR_LOCK_VIOLATION -> retry.
+	// - Permanent destination ACL denial fails with ERROR_ACCESS_DENIED -> no retry.
+	// - Permitted destination probe (err == nil) provides no contention evidence
+	//   (e.g., a permanent source-side denial) -> no retry.
 	if !targetAllowsRetry(root, base, enforceRegularLeaf) {
 		return false
 	}
@@ -161,9 +164,9 @@ func probeDeleteContention(dirPath, base string) bool {
 	)
 	if err == nil {
 		_ = windows.CloseHandle(h)
-		// Caller holds DELETE permission and no handle currently blocks it:
-		// the prior ERROR_ACCESS_DENIED was a transient race that just cleared.
-		return true
+		// A permitted destination probe is not affirmative evidence of contention
+		// (for example, the rename may have hit a permanent source-side denial).
+		return false
 	}
 	return errors.Is(err, windows.ERROR_SHARING_VIOLATION) || errors.Is(err, windows.ERROR_LOCK_VIOLATION)
 }

@@ -137,8 +137,10 @@ func buildRunEnv(parent []string, p envPaths, extra map[string]string, path stri
 	return env, summary
 }
 
-// windowsPathExts resolves the effective Windows PATHEXT extension list from
-// env (falling back to Windows' standard default when unset).
+// windowsPathExts resolves the effective Windows executable extension list from
+// env (falling back to Windows' standard default when unset). CreateProcessW
+// always resolves extensionless names to .exe even when PATHEXT omits .EXE, so
+// .exe is always included alongside any declared PATHEXT entries.
 func windowsPathExts(env []string) []string {
 	raw := envValue(env, "PATHEXT")
 	if strings.TrimSpace(raw) == "" {
@@ -161,6 +163,9 @@ func windowsPathExts(env []string) []string {
 	}
 	if len(exts) == 0 {
 		return []string{".com", ".exe", ".bat", ".cmd"}
+	}
+	if !seen[".exe"] {
+		exts = append(exts, ".exe")
 	}
 	return exts
 }

@@ -4,9 +4,11 @@ package atomicfs
 
 import (
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -53,7 +55,17 @@ func TestWindowsContentionClassificationAndACLDenial(t *testing.T) {
 	}
 	_ = windows.CloseHandle(h)
 
-	// 2. Permanent read-only attribute must NOT be classified as transient.
+	// 2. Permitted destination probe with no active contention (e.g. a permanent
+	// source-side denial) must NOT be classified as transient contention.
+	uncontended := filepath.Join(dir, "uncontended.txt")
+	if err := os.WriteFile(uncontended, []byte("idle"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if isPositivelyTransientContention(windows.ERROR_ACCESS_DENIED, root, dir, "uncontended.txt", true) {
+		t.Fatal("permitted destination probe without active sharing conflict must not trigger retry")
+	}
+
+	// 3. Permanent read-only attribute must NOT be classified as transient.
 	ro := filepath.Join(dir, "ro.txt")
 	if err := os.WriteFile(ro, []byte("keep-ro"), 0o644); err != nil {
 		t.Fatal(err)
@@ -110,5 +122,60 @@ func TestWindowsContentionClassificationAndACLDenial(t *testing.T) {
 		}
 	} else {
 		t.Log("elevated runner bypassed NTFS DACL during rename via FILE_OPEN_FOR_BACKUP_INTENT; direct probeDeleteContention ACL rejection verified above")
+	}
+}
+
+// TestWindowsRootReaderHeldAcrossRename guarantees true overlap by holding an
+// open os.Root reader handle across both WriteFile and WriteFileInRoot
+// replacements, verifying the old handle still reads complete old content while
+// fresh reads immediately see complete new content.
+func TestWindowsRootReaderHeldAcrossRename(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "held.txt")
+	v1 := strings.Repeat("1", 4096)
+	v2 := strings.Repeat("2", 4096) + "!"
+	v3 := strings.Repeat("3", 4096) + "!!"
+	if err := WriteFile(target, []byte(v1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+
+	h1, err := root.Open("held.txt")
+	if err != nil {
+		t.Fatalf("open v1 handle: %v", err)
+	}
+	defer h1.Close()
+
+	if err := WriteFile(target, []byte(v2), 0o644); err != nil {
+		t.Fatalf("WriteFile while root handle held: %v", err)
+	}
+	got1, err := io.ReadAll(h1)
+	if err != nil || string(got1) != v1 {
+		t.Fatalf("held v1 handle = (%d bytes, %v), want v1", len(got1), err)
+	}
+
+	h2, err := root.Open("held.txt")
+	if err != nil {
+		t.Fatalf("open v2 handle: %v", err)
+	}
+	defer h2.Close()
+
+	if err := WriteFileInRoot(root, "held.txt", []byte(v3), 0o644); err != nil {
+		t.Fatalf("WriteFileInRoot while root handle held: %v", err)
+	}
+	got2, err := io.ReadAll(h2)
+	if err != nil || string(got2) != v2 {
+		t.Fatalf("held v2 handle = (%d bytes, %v), want v2", len(got2), err)
+	}
+	got3, err := root.ReadFile("held.txt")
+	if err != nil || string(got3) != v3 {
+		t.Fatalf("fresh v3 read = (%d bytes, %v), want v3", len(got3), err)
+	}
+	if got := tempFiles(t, dir); len(got) != 0 {
+		t.Errorf("temporary files left behind: %v", got)
 	}
 }
