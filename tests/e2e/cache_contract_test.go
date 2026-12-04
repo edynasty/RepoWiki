@@ -132,7 +132,12 @@ func TestCacheContractObservationLeavesStagedTransactionAndStateAlone(t *testing
 				if err != nil {
 					return err
 				}
-				info, err := d.Info()
+				// Use os.Lstat rather than d.Info(): on Windows NTFS, WalkDir's
+				// FindFirstFile/FindNextFile directory entries can return stale
+				// cached parent-index timestamps for freshly mutated directories
+				// until a subsequent open/stat flushes them, whereas os.Lstat
+				// queries GetFileAttributesEx (live MFT metadata) immediately.
+				info, err := os.Lstat(p)
 				if err != nil {
 					return err
 				}
@@ -149,18 +154,7 @@ func TestCacheContractObservationLeavesStagedTransactionAndStateAlone(t *testing
 		}
 		return got
 	}
-	before := fingerprint(project, x.home)
-	for _, args := range [][]string{{"runs", "list"}, {"runs", "show"}, {"runs", "watch"}, {"logs"}, {"logs", "--follow"}} {
-		got := x.run(project, args...)
-		want := 4
-		if len(args) == 2 && args[0] == "runs" && args[1] == "list" {
-			want = 0
-		}
-		if got.code != want {
-			t.Errorf("%v exit=%d want %d: %s / %s", args, got.code, want, got.out, got.err)
-		}
-	}
-	if after := fingerprint(project, x.home); !reflect.DeepEqual(before, after) {
+	diffFingerprints := func(before, after map[string]string) string {
 		var diffs []string
 		relLabel := func(p string) string {
 			if r, err := filepath.Rel(project, p); err == nil && !strings.HasPrefix(r, "..") {
@@ -185,7 +179,21 @@ func TestCacheContractObservationLeavesStagedTransactionAndStateAlone(t *testing
 			}
 		}
 		slices.Sort(diffs)
-		t.Fatalf("observation changed repository or state with a staged transaction and missing state:\n%s", strings.Join(diffs, "\n"))
+		return strings.Join(diffs, "\n")
+	}
+	before := fingerprint(project, x.home)
+	for _, args := range [][]string{{"runs", "list"}, {"runs", "show"}, {"runs", "watch"}, {"logs"}, {"logs", "--follow"}} {
+		got := x.run(project, args...)
+		want := 4
+		if len(args) == 2 && args[0] == "runs" && args[1] == "list" {
+			want = 0
+		}
+		if got.code != want {
+			t.Errorf("%v exit=%d want %d: %s / %s", args, got.code, want, got.out, got.err)
+		}
+	}
+	if after := fingerprint(project, x.home); !reflect.DeepEqual(before, after) {
+		t.Fatalf("observation changed repository or state with a staged transaction and missing state:\n%s", diffFingerprints(before, after))
 	}
 
 	// With a writer holding the lock alongside a terminal event, history
@@ -222,7 +230,7 @@ func TestCacheContractObservationLeavesStagedTransactionAndStateAlone(t *testing
 		}
 	}
 	if after := fingerprint(project, x.home); !reflect.DeepEqual(before, after) {
-		t.Fatal("observation changed repository or state while a run lock was held")
+		t.Fatalf("observation changed repository or state while a run lock was held:\n%s", diffFingerprints(before, after))
 	}
 }
 

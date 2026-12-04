@@ -12,11 +12,34 @@ import (
 	"testing"
 )
 
+func isWindowsSharingViolation(err error) bool {
+	if runtime.GOOS != "windows" || err == nil {
+		return false
+	}
+	// Go's raw os.ReadFile on Windows omits FILE_SHARE_DELETE, so opening a file
+	// during the microsecond window when a writer's rename handle holds DELETE
+	// access can return ERROR_SHARING_VIOLATION (32) or ERROR_ACCESS_DENIED (5).
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "being used by another process") || strings.Contains(msg, "access is denied")
+}
+
 func TestMain(m *testing.M) {
 	if target := os.Getenv("RWIKI_ATOMICFS_READER"); target != "" {
 		oldData := strings.Repeat("o", 4096)
 		newData := strings.Repeat("n", 4096) + "!"
 		stopFile := os.Getenv("RWIKI_ATOMICFS_STOP")
+		mode := os.Getenv("RWIKI_ATOMICFS_READER_MODE")
+		var root *os.Root
+		base := filepath.Base(target)
+		if mode == "root" {
+			var err error
+			root, err = os.OpenRoot(filepath.Dir(target))
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "open root error: %v\n", err)
+				os.Exit(2)
+			}
+			defer root.Close()
+		}
 		reads := 0
 		for {
 			if stopFile != "" {
@@ -24,12 +47,23 @@ func TestMain(m *testing.M) {
 					os.Exit(0)
 				}
 			}
-			data, err := os.ReadFile(target)
+			var (
+				data []byte
+				err  error
+			)
+			if root != nil {
+				data, err = root.ReadFile(base)
+			} else {
+				data, err = os.ReadFile(target)
+			}
 			if err != nil {
 				if errors.Is(err, os.ErrNotExist) {
 					continue
 				}
-				fmt.Fprintf(os.Stderr, "reader error: %v\n", err)
+				if root == nil && isWindowsSharingViolation(err) {
+					continue
+				}
+				fmt.Fprintf(os.Stderr, "reader error (%s): %v\n", mode, err)
 				os.Exit(2)
 			}
 			s := string(data)
@@ -128,6 +162,46 @@ func TestWriteFileFailureLeavesNoTemp(t *testing.T) {
 	}
 }
 
+func TestWriteFileInRootFailureLeavesNoTempAndPreservesTarget(t *testing.T) {
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := root.Mkdir("blocked", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteFileInRoot(root, "blocked", []byte("data"), 0o644); err == nil {
+		t.Fatal("WriteFileInRoot over a directory succeeded")
+	}
+	if got := tempFiles(t, dir); len(got) != 0 {
+		t.Errorf("temporary files left after failed WriteFileInRoot: %v", got)
+	}
+	if info, statErr := root.Lstat("blocked"); statErr != nil || !info.IsDir() {
+		t.Errorf("blocked directory disturbed: %v, %v", info, statErr)
+	}
+	if runtime.GOOS == "windows" {
+		roFile := filepath.Join(dir, "readonly.txt")
+		if err := os.WriteFile(roFile, []byte("keep"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(roFile, 0o444); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Chmod(roFile, 0o644)
+		if err := WriteFile(roFile, []byte("overwrite"), 0o644); err == nil {
+			t.Fatal("WriteFile over a read-only file succeeded on Windows")
+		}
+		if data, err := os.ReadFile(roFile); err != nil || string(data) != "keep" {
+			t.Errorf("read-only target modified: %q, %v", data, err)
+		}
+		if got := tempFiles(t, dir); len(got) != 0 {
+			t.Errorf("temporary files left after read-only failure: %v", got)
+		}
+	}
+}
+
 func TestSyncDir(t *testing.T) {
 	dir := t.TempDir()
 	if err := SyncDir(dir); err != nil {
@@ -148,7 +222,9 @@ func TestSyncDir(t *testing.T) {
 }
 
 // TestReadersNeverSeePartialContent checks the rename discipline: a reader
-// sees either the old or the new bytes, never a mix.
+// sees either the old or the new bytes, never a mix. Uses os.OpenRoot (matching
+// RepoWiki's confined readers, which pass FILE_SHARE_DELETE on Windows so zero
+// sharing conflicts occur during POSIX atomic replacement).
 func TestReadersNeverSeePartialContent(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "out.txt")
@@ -157,6 +233,12 @@ func TestReadersNeverSeePartialContent(t *testing.T) {
 	if err := WriteFile(target, []byte(oldData), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+
 	var wg sync.WaitGroup
 	stop := make(chan struct{})
 	wg.Add(1)
@@ -174,20 +256,25 @@ func TestReadersNeverSeePartialContent(t *testing.T) {
 			}
 		}
 	}()
+	defer wg.Wait()
+	reads := 0
 	for {
 		select {
 		case <-stop:
 			wg.Wait()
-			data, err := os.ReadFile(target)
+			data, err := root.ReadFile("out.txt")
 			if err != nil {
 				t.Fatalf("final read: %v", err)
 			}
 			if s := string(data); s != oldData && s != newData {
 				t.Fatalf("final read saw partial content (%d bytes)", len(s))
 			}
+			if reads == 0 {
+				t.Fatalf("expected concurrent reads during replacement")
+			}
 			return
 		default:
-			data, err := os.ReadFile(target)
+			data, err := root.ReadFile("out.txt")
 			if err != nil {
 				if errors.Is(err, os.ErrNotExist) {
 					continue
@@ -197,6 +284,7 @@ func TestReadersNeverSeePartialContent(t *testing.T) {
 			if s := string(data); s != oldData && s != newData {
 				t.Fatalf("reader saw %d bytes that are neither version", len(s))
 			}
+			reads++
 		}
 	}
 }
@@ -206,69 +294,81 @@ func TestCrossProcessAtomicReplaceUnderConcurrentReaders(t *testing.T) {
 	if err != nil {
 		t.Skipf("cannot locate test binary: %v", err)
 	}
-	dir := t.TempDir()
-	target := filepath.Join(dir, "shared.txt")
-	stopFile := filepath.Join(dir, "stop")
-	oldData := strings.Repeat("o", 4096)
-	newData := strings.Repeat("n", 4096) + "!"
-	if err := WriteFile(target, []byte(oldData), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	cmd := exec.Command(self)
-	cmd.Env = append(os.Environ(), "RWIKI_ATOMICFS_READER="+target, "RWIKI_ATOMICFS_STOP="+stopFile)
-	outPipe, err := cmd.StderrPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := cmd.Start(); err != nil {
-		t.Fatalf("start reader process: %v", err)
-	}
-	done := make(chan error, 1)
-	var stderrBuf strings.Builder
-	go func() {
-		buf := make([]byte, 4096)
-		for {
-			n, rerr := outPipe.Read(buf)
-			if n > 0 {
-				stderrBuf.Write(buf[:n])
+	for _, mode := range []string{"root", "raw"} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			target := filepath.Join(dir, "shared.txt")
+			stopFile := filepath.Join(dir, "stop")
+			oldData := strings.Repeat("o", 4096)
+			newData := strings.Repeat("n", 4096) + "!"
+			if err := WriteFile(target, []byte(oldData), 0o644); err != nil {
+				t.Fatal(err)
 			}
-			if rerr != nil {
-				break
-			}
-		}
-		done <- cmd.Wait()
-	}()
 
-	// Exercise both WriteFile and WriteFileInRoot under active cross-process reads.
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		_ = cmd.Process.Kill()
-		t.Fatal(err)
-	}
-	defer root.Close()
-	for i := range 20 {
-		data := []byte(newData)
-		if i%2 == 0 {
-			data = []byte(oldData)
-		}
-		if err := WriteFile(target, data, 0o644); err != nil {
-			_ = cmd.Process.Kill()
-			t.Fatalf("WriteFile iteration %d: %v", i, err)
-		}
-		if err := WriteFileInRoot(root, "shared.txt", data, 0o644); err != nil {
-			_ = cmd.Process.Kill()
-			t.Fatalf("WriteFileInRoot iteration %d: %v", i, err)
-		}
-	}
-	if err := os.WriteFile(stopFile, []byte("done"), 0o644); err != nil {
-		_ = cmd.Process.Kill()
-		t.Fatal(err)
-	}
-	if err := <-done; err != nil {
-		t.Fatalf("cross-process reader failed: %v\nstderr: %s", err, stderrBuf.String())
-	}
-	if got := tempFiles(t, dir); len(got) != 0 {
-		t.Errorf("temporary files left behind: %v", got)
+			cmd := exec.Command(self)
+			cmd.Env = append(os.Environ(),
+				"RWIKI_ATOMICFS_READER="+target,
+				"RWIKI_ATOMICFS_STOP="+stopFile,
+				"RWIKI_ATOMICFS_READER_MODE="+mode,
+			)
+			outPipe, err := cmd.StderrPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Start(); err != nil {
+				t.Fatalf("start reader process: %v", err)
+			}
+			done := make(chan error, 1)
+			var stderrBuf strings.Builder
+			go func() {
+				buf := make([]byte, 4096)
+				for {
+					n, rerr := outPipe.Read(buf)
+					if n > 0 {
+						stderrBuf.Write(buf[:n])
+					}
+					if rerr != nil {
+						break
+					}
+				}
+				done <- cmd.Wait()
+			}()
+
+			// Exercise both WriteFile and WriteFileInRoot under active cross-process reads.
+			root, err := os.OpenRoot(dir)
+			if err != nil {
+				_ = cmd.Process.Kill()
+				<-done
+				t.Fatal(err)
+			}
+			defer root.Close()
+			for i := range 20 {
+				data := []byte(newData)
+				if i%2 == 0 {
+					data = []byte(oldData)
+				}
+				if err := WriteFile(target, data, 0o644); err != nil {
+					_ = cmd.Process.Kill()
+					<-done
+					t.Fatalf("WriteFile iteration %d: %v", i, err)
+				}
+				if err := WriteFileInRoot(root, "shared.txt", data, 0o644); err != nil {
+					_ = cmd.Process.Kill()
+					<-done
+					t.Fatalf("WriteFileInRoot iteration %d: %v", i, err)
+				}
+			}
+			if err := os.WriteFile(stopFile, []byte("done"), 0o644); err != nil {
+				_ = cmd.Process.Kill()
+				<-done
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatalf("cross-process reader (%s) failed: %v\nstderr: %s", mode, err, stderrBuf.String())
+			}
+			if got := tempFiles(t, dir); len(got) != 0 {
+				t.Errorf("temporary files left behind: %v", got)
+			}
+		})
 	}
 }
