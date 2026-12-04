@@ -14,7 +14,32 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const windowsReplaceMaxAttempts = 12
+const (
+	windowsReplaceMaxAttempts = 12
+	// windowsClearedRecheckMax caps zero-sleep immediate re-attempts when
+	// Rename failed with ERROR_ACCESS_DENIED and subsequent DELETE probes on
+	// both source and destination succeeded (i.e. a short-lived
+	// non-FILE_SHARE_DELETE reader closed between NtSetInformationFile and
+	// CreateFile). Capping at 2 with no sleep prevents any unconfirmed denial
+	// from entering the exponential backoff retry loop.
+	windowsClearedRecheckMax = 2
+)
+
+type deleteProbeResult uint8
+
+const (
+	probeDenied deleteProbeResult = iota
+	probeContended
+	probeCleared
+)
+
+type contentionClass uint8
+
+const (
+	contentionNone contentionClass = iota
+	contentionConfirmed
+	contentionProbeCleared
+)
 
 // syncDir validates that dir exists and is a directory on Windows. Windows
 // does not provide POSIX directory fsync semantics; callers must not rely on
@@ -67,6 +92,7 @@ func replaceFileInRoot(root *os.Root, tmp, base string) error {
 
 func replaceLeafInRoot(root *os.Root, dirPath, tmp, base string, enforceRegularLeaf bool) error {
 	wait := time.Millisecond
+	clearedRechecks := 0
 	var lastErr error
 	for attempt := range windowsReplaceMaxAttempts {
 		if attempt > 0 && enforceRegularLeaf {
@@ -84,40 +110,64 @@ func replaceLeafInRoot(root *os.Root, dirPath, tmp, base string, enforceRegularL
 			return nil
 		}
 		lastErr = err
-		if attempt == windowsReplaceMaxAttempts-1 || !isPositivelyTransientContention(err, root, dirPath, base, enforceRegularLeaf) {
+		if attempt == windowsReplaceMaxAttempts-1 {
 			return lastErr
 		}
-		time.Sleep(wait)
-		wait = min(wait*2, 25*time.Millisecond)
+		switch classifyContention(err, root, dirPath, tmp, base, enforceRegularLeaf) {
+		case contentionConfirmed:
+			time.Sleep(wait)
+			wait = min(wait*2, 25*time.Millisecond)
+		case contentionProbeCleared:
+			if clearedRechecks >= windowsClearedRecheckMax {
+				return lastErr
+			}
+			clearedRechecks++
+		default:
+			return lastErr
+		}
 	}
 	return lastErr
 }
 
-// isPositivelyTransientContention distinguishes transient Windows handle
-// contention from permanent failures (directory/symlink target, read-only
-// attribute, or permanent ACL denial).
-func isPositivelyTransientContention(err error, root *os.Root, dirPath, base string, enforceRegularLeaf bool) bool {
+// classifyContention distinguishes active Windows handle contention from
+// permanent failures (directory/symlink target, read-only attribute, or
+// permanent source/destination ACL denial).
+func classifyContention(err error, root *os.Root, dirPath, tmp, base string, enforceRegularLeaf bool) contentionClass {
 	if errors.Is(err, windows.ERROR_SHARING_VIOLATION) || errors.Is(err, windows.ERROR_LOCK_VIOLATION) {
-		return targetAllowsRetry(root, base, enforceRegularLeaf)
+		if !targetAllowsRetry(root, base, enforceRegularLeaf) {
+			return contentionNone
+		}
+		return contentionConfirmed
 	}
 	if !errors.Is(err, windows.ERROR_ACCESS_DENIED) {
-		return false
+		return contentionNone
 	}
 	// On Windows, NtSetInformationFile(FileRenameInformation[Ex]) returns
 	// ERROR_ACCESS_DENIED both for permanent ACL/read-only denials AND when an
 	// existing reader holds the target open without FILE_SHARE_DELETE (such as
 	// Go's raw os.ReadFile). Reject non-regular/read-only targets first, then
-	// probe DELETE access on the target directly and retry ONLY on affirmative
-	// sharing/locking evidence:
-	// - Active non-FILE_SHARE_DELETE reader fails CreateFile(DELETE) with
-	//   ERROR_SHARING_VIOLATION / ERROR_LOCK_VIOLATION -> retry.
-	// - Permanent destination ACL denial fails with ERROR_ACCESS_DENIED -> no retry.
-	// - Permitted destination probe (err == nil) provides no contention evidence
-	//   (e.g., a permanent source-side denial) -> no retry.
+	// probe DELETE access on BOTH source (tmp) and destination (base):
+	// - Any DELETE denial on source or destination -> contentionNone (0 retries).
+	// - ERROR_SHARING_VIOLATION / ERROR_LOCK_VIOLATION on source or destination
+	//   -> contentionConfirmed (bounded exponential backoff retry).
+	// - Both probes succeed -> contentionProbeCleared (bounded zero-sleep
+	//   immediate re-check only, for readers that closed between Rename and
+	//   CreateFile; never enters the backoff loop).
 	if !targetAllowsRetry(root, base, enforceRegularLeaf) {
-		return false
+		return contentionNone
 	}
-	return probeDeleteContention(dirPath, base)
+	srcProbe := probeDeleteAccess(dirPath, tmp)
+	if srcProbe == probeDenied {
+		return contentionNone
+	}
+	dstProbe := probeDeleteAccess(dirPath, base)
+	if dstProbe == probeDenied {
+		return contentionNone
+	}
+	if srcProbe == probeContended || dstProbe == probeContended {
+		return contentionConfirmed
+	}
+	return contentionProbeCleared
 }
 
 func targetAllowsRetry(root *os.Root, base string, enforceRegularLeaf bool) bool {
@@ -141,17 +191,17 @@ func targetAllowsRetry(root *os.Root, base string, enforceRegularLeaf bool) bool
 	return true
 }
 
-func probeDeleteContention(dirPath, base string) bool {
-	if dirPath == "" {
-		return false
+func probeDeleteAccess(dirPath, leaf string) deleteProbeResult {
+	if dirPath == "" || leaf == "" {
+		return probeDenied
 	}
-	abs, err := filepath.Abs(filepath.Join(dirPath, base))
+	abs, err := filepath.Abs(filepath.Join(dirPath, leaf))
 	if err != nil {
-		return false
+		return probeDenied
 	}
 	ptr, err := windows.UTF16PtrFromString(windowsExtendedPath(abs))
 	if err != nil {
-		return false
+		return probeDenied
 	}
 	h, err := windows.CreateFile(
 		ptr,
@@ -164,11 +214,12 @@ func probeDeleteContention(dirPath, base string) bool {
 	)
 	if err == nil {
 		_ = windows.CloseHandle(h)
-		// A permitted destination probe is not affirmative evidence of contention
-		// (for example, the rename may have hit a permanent source-side denial).
-		return false
+		return probeCleared
 	}
-	return errors.Is(err, windows.ERROR_SHARING_VIOLATION) || errors.Is(err, windows.ERROR_LOCK_VIOLATION)
+	if errors.Is(err, windows.ERROR_SHARING_VIOLATION) || errors.Is(err, windows.ERROR_LOCK_VIOLATION) {
+		return probeContended
+	}
+	return probeDenied
 }
 
 // windowsExtendedPath converts a cleaned absolute DOS or UNC path to Win32

@@ -27,8 +27,14 @@ func TestWindowsContentionClassificationAndACLDenial(t *testing.T) {
 	}
 	defer root.Close()
 
+	// Create a normal writable source temp file for classification probes.
+	tmpSrc := filepath.Join(dir, ".tmp-src")
+	if err := os.WriteFile(tmpSrc, []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
 	// 1. Positively identified contention: an active reader holding the file
-	// without FILE_SHARE_DELETE must be classified as transient contention.
+	// without FILE_SHARE_DELETE must be classified as contentionConfirmed.
 	contended := filepath.Join(dir, "contended.txt")
 	if err := os.WriteFile(contended, []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
@@ -49,23 +55,24 @@ func TestWindowsContentionClassificationAndACLDenial(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open contended handle: %v", err)
 	}
-	if !isPositivelyTransientContention(windows.ERROR_ACCESS_DENIED, root, dir, "contended.txt", true) {
+	if got := classifyContention(windows.ERROR_ACCESS_DENIED, root, dir, ".tmp-src", "contended.txt", true); got != contentionConfirmed {
 		_ = windows.CloseHandle(h)
-		t.Fatal("expected active non-FILE_SHARE_DELETE reader to be classified as transient contention")
+		t.Fatalf("active non-FILE_SHARE_DELETE reader classified as %v, want contentionConfirmed", got)
 	}
 	_ = windows.CloseHandle(h)
 
-	// 2. Permitted destination probe with no active contention (e.g. a permanent
-	// source-side denial) must NOT be classified as transient contention.
+	// 2. Permitted source+destination probe without active sharing conflict must
+	// classify as contentionProbeCleared (bounded zero-sleep TOCTOU re-check
+	// only), NEVER contentionConfirmed (no backoff loop).
 	uncontended := filepath.Join(dir, "uncontended.txt")
 	if err := os.WriteFile(uncontended, []byte("idle"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if isPositivelyTransientContention(windows.ERROR_ACCESS_DENIED, root, dir, "uncontended.txt", true) {
-		t.Fatal("permitted destination probe without active sharing conflict must not trigger retry")
+	if got := classifyContention(windows.ERROR_ACCESS_DENIED, root, dir, ".tmp-src", "uncontended.txt", true); got != contentionProbeCleared {
+		t.Fatalf("uncontended permitted probes classified as %v, want contentionProbeCleared", got)
 	}
 
-	// 3. Permanent read-only attribute must NOT be classified as transient.
+	// 3. Permanent read-only attribute must NOT be retried (contentionNone).
 	ro := filepath.Join(dir, "ro.txt")
 	if err := os.WriteFile(ro, []byte("keep-ro"), 0o644); err != nil {
 		t.Fatal(err)
@@ -74,12 +81,29 @@ func TestWindowsContentionClassificationAndACLDenial(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.Chmod(ro, 0o644)
-	if isPositivelyTransientContention(windows.ERROR_ACCESS_DENIED, root, dir, "ro.txt", true) {
-		t.Fatal("read-only target must not be classified as transient contention")
+	if got := classifyContention(windows.ERROR_ACCESS_DENIED, root, dir, ".tmp-src", "ro.txt", true); got != contentionNone {
+		t.Fatalf("read-only target classified as %v, want contentionNone", got)
 	}
 
-	// 3. Permanent NTFS DELETE ACL denial must NOT be classified as transient,
-	// even when FILE_ATTRIBUTE_READONLY is NOT set.
+	// 4. Permanent NTFS DELETE ACL denial on the temp SOURCE must NOT be retried
+	// even when opening the destination with DELETE succeeds.
+	deniedSrc := filepath.Join(dir, ".tmp-denied-src")
+	if err := os.WriteFile(deniedSrc, []byte("new-denied"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("icacls", deniedSrc, "/deny", "*S-1-1-0:(D)").CombinedOutput(); err != nil {
+		t.Skipf("icacls /deny source unavailable: %v (%s)", err, out)
+	}
+	defer exec.Command("icacls", deniedSrc, "/remove:d", "*S-1-1-0").CombinedOutput()
+	if got := probeDeleteAccess(dir, "uncontended.txt"); got != probeCleared {
+		t.Fatalf("expected destination DELETE probe to succeed (probeCleared), got %v", got)
+	}
+	if got := classifyContention(windows.ERROR_ACCESS_DENIED, root, dir, ".tmp-denied-src", "uncontended.txt", true); got != contentionNone {
+		t.Fatalf("permanent source-side DELETE ACL denial with permitted destination classified as %v, want contentionNone", got)
+	}
+
+	// 5. Permanent NTFS DELETE ACL denial on the DESTINATION must NOT be
+	// retried, even when FILE_ATTRIBUTE_READONLY is NOT set.
 	aclTarget := filepath.Join(dir, "acl-denied.txt")
 	if err := os.WriteFile(aclTarget, []byte("keep-acl"), 0o644); err != nil {
 		t.Fatal(err)
@@ -93,8 +117,8 @@ func TestWindowsContentionClassificationAndACLDenial(t *testing.T) {
 	}
 	defer exec.Command("icacls", aclTarget, "/remove:d", "*S-1-1-0").CombinedOutput()
 
-	if isPositivelyTransientContention(windows.ERROR_ACCESS_DENIED, root, dir, "acl-denied.txt", true) {
-		t.Fatal("permanent DELETE ACL denial must not be classified as transient contention")
+	if got := classifyContention(windows.ERROR_ACCESS_DENIED, root, dir, ".tmp-src", "acl-denied.txt", true); got != contentionNone {
+		t.Fatalf("permanent destination DELETE ACL denial classified as %v, want contentionNone", got)
 	}
 
 	// Also exercise end-to-end WriteFile / WriteFileInRoot against the ACL-denied
@@ -121,7 +145,7 @@ func TestWindowsContentionClassificationAndACLDenial(t *testing.T) {
 			t.Errorf("WriteFileInRoot on ACL-denied target took too long, expected no retry")
 		}
 	} else {
-		t.Log("elevated runner bypassed NTFS DACL during rename via FILE_OPEN_FOR_BACKUP_INTENT; direct probeDeleteContention ACL rejection verified above")
+		t.Log("elevated runner bypassed NTFS DACL during rename via FILE_OPEN_FOR_BACKUP_INTENT; direct classifyContention ACL rejection verified above")
 	}
 }
 
