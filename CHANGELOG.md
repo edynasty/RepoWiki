@@ -7,6 +7,24 @@ RepoWiki is pre-1.0: minor versions may change behavior and on-disk formats.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-04
+
+### Added
+
+- Progressive multi-level catalog planning (`internal/generate/catalog.go`) with `--replan-catalog` support and catalog-ordered task scheduling.
+- Live runtime progress snapshots (`rwiki progress --json`) including full `catalog_order` for UI clients such as `paseo-plugin-repowiki`.
+- Context window and per-read line caps (`ContextTokens`, `MaxReadLines`) for tool-calling loops and OMP agent overlays (`readLineNumbers: true`, `read.summarize.enabled: false`).
+
+### Changed
+
+- Default per-task executor timeout changed to no timeout (`0`) so long-running local/agent generation runs are cancelled explicitly rather than timing out prematurely.
+- Refreshed RepoWiki's own `.rwiki/knowledge/` catalog (40 fresh entries) and linked the GitHub Wiki and Paseo plugin from `README.md`.
+
+### Fixed
+
+- Close `fsx.Root` handles in `input_limits_test.go` via `t.Cleanup` to prevent Windows `TempDir` cleanup failures.
+- Preserve `--only` refresh semantics alongside `--replan-catalog`.
+
 ## [0.1.0] - 2026-12-04
 
 First public release of RepoWiki.

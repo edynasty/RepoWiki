@@ -103,5 +103,6 @@ func mustWriteRoot(t *testing.T, dir string, files map[string]string) *fsx.Root 
 	if err != nil {
 		t.Fatalf("fsx.Open: %v", err)
 	}
+	t.Cleanup(func() { _ = root.Close() })
 	return root
 }
