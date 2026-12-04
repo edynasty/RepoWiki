@@ -52,7 +52,7 @@ sources:
   - path: tests/bench/bench_test.go
     hash: fa787c96530ebb79
   - path: benchmarks/agent-ab/main_test.go
-    hash: 835614cdc23dd6a7
+    hash: f87ecb136874ff41
   - path: internal/testenv/testenv.go
     lines: 17-29
     hash: c2217f6efe857971
@@ -87,11 +87,11 @@ basis: source
 managed: true
 origin:
   by: agent:neon
-  commit: 2555ea559c124f3176ee2663fa4894ae47815157
-  at: "2026-12-04T04:32:28Z"
+  commit: 08f5362c28d031a1e88f1bf31ef727117a0278ba
+  at: "2026-12-04T04:50:58Z"
 scope_state:
-  files: 101
-  hash: c8119bc544aeb834
+  files: 103
+  hash: a4362b1c027bab82
 ---
 
 ## Approach and conventions
