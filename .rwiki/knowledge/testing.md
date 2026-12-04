@@ -38,7 +38,7 @@ sources:
     hash: 329a19280e5c3e80
     anchor: 74eba06088b12ccf
   - path: internal/fsx/fsx_test.go
-    hash: 2cd1944b3e3d2478
+    hash: e499bc5f05dba949
   - path: internal/userconfig/userconfig_test.go
     hash: 794e95cd4b1ddee7
   - path: internal/evidence/evidence_test.go
@@ -46,13 +46,13 @@ sources:
   - path: skills/embed_test.go
     hash: e5081c963687bf28
   - path: internal/flock/flock_test.go
-    hash: 05596640afdedc9c
+    hash: 1ffe10371145c820
   - path: docs/audit/CACHE_REMEDIATION.md
     hash: 1a078c01d2809b2e
   - path: tests/bench/bench_test.go
     hash: fa787c96530ebb79
   - path: benchmarks/agent-ab/main_test.go
-    hash: a7ec74cedc21f43f
+    hash: 16099561d2a6905c
   - path: internal/testenv/testenv.go
     lines: 17-29
     hash: c2217f6efe857971
@@ -86,12 +86,12 @@ related:
 basis: source
 managed: true
 origin:
-  by: agent:sol
-  commit: 2a4123c0437f4afc200f1f9f07eb459ab8cd3ba7
-  at: "2026-12-03T02:16:02Z"
+  by: agent:neon
+  commit: 409fcd46b66e42cbb6c43867da3752ff6bd8a3e9
+  at: "2026-12-04T04:16:03Z"
 scope_state:
-  files: 82
-  hash: 9852bd1d3ced5f14
+  files: 101
+  hash: c8119bc544aeb834
 ---
 
 ## Approach and conventions

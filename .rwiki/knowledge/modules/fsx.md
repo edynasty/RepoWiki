@@ -196,24 +196,24 @@ sources:
     anchor: ebbb8a3a982921e8
   - path: internal/generate/tools.go
     lines: 774-795
-    hash: 70b05de44f8a4df2
-    anchor: 5ea6be4ea8ac240b
+    hash: 4f9592052c43043a
+    anchor: e094007f126f8f8d
   - path: internal/evidence/freshness.go
     lines: 103-122
-    hash: 7ebbae774c8c92a1
+    hash: 02a7b73c9fc28514
     anchor: ae21f3217e13cf0b
   - path: internal/fsx/fsx_test.go
     lines: 432-488
-    hash: 2cd1944b3e3d2478
+    hash: e499bc5f05dba949
     anchor: 7f973969d1b6c417
   - path: internal/fsx/fsx_test.go
     lines: 140-209
-    hash: 2cd1944b3e3d2478
+    hash: e499bc5f05dba949
     anchor: 0a930b52971c771f
   - path: internal/fsx/fsx_test.go
     lines: 59-73
-    hash: 2cd1944b3e3d2478
-    anchor: 135746ed2eb39b2e
+    hash: e499bc5f05dba949
+    anchor: d4dc26ef1b829c98
 related:
   - modules/evidence
   - modules/project
@@ -222,8 +222,8 @@ basis: source
 managed: true
 origin:
   by: agent:neon
-  commit: 86e03c2d0be7b2f65e2c704dc17b6a7b84ef907e
-  at: "2026-12-03T09:18:31Z"
+  commit: 409fcd46b66e42cbb6c43867da3752ff6bd8a3e9
+  at: "2026-12-04T04:16:03Z"
 scope_state:
   files: 10
   hash: cbe029f9a92c5007
