@@ -244,7 +244,10 @@ What has and has not been verified:
   cost, and latency gains, and knowledge factual quality equivalence is not yet
   proven.
 
-## Documentation
+## Documentation & Ecosystem
+
+- **Online Wiki:** Browse RepoWiki's self-generated architecture, CLI, and module documentation on the [GitHub Wiki](https://github.com/edynasty/RepoWiki/wiki).
+- **Paseo Plugin:** Browse, search, verify, and generate RepoWiki knowledge inside Paseo with [paseo-plugin-repowiki](https://github.com/edynasty/paseo-plugin-repowiki).
 
 | Document | Contents |
 |---|---|

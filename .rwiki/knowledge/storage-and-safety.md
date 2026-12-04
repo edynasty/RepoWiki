@@ -1,0 +1,279 @@
+---
+schema: 1
+id: storage-and-safety
+kind: module
+title: File Storage, Ignore Policies & Filesystem Safety
+summary: 'The persistence and safety substrate: a crash-safe, multi-process-locked knowledge store (.rwiki/knowledge + .rwiki/.txn), the layered universal ignore-policy engine with non-overridable security hard limits, symlink-confined *os.Root access, git plumbing for excludes and file lists, atomic file writes with platform variants, and secret redaction. Read before touching publication, ignore behavior, or any code that opens repo paths.'
+tags:
+  - storage
+  - publish
+  - ignore-policy
+  - atomicfs
+  - flock
+  - symlink
+  - secrets
+  - export
+scope:
+  - /internal/store/
+  - /internal/fsx/
+  - /internal/gitx/
+  - /internal/atomicfs/
+  - /internal/flock/
+  - /internal/secrets/
+  - /internal/export/
+sources:
+  - path: internal/store/store.go
+    lines: 63-85
+    hash: d033529e18f0cc62
+    anchor: 732244c0c2752485
+  - path: internal/store/store.go
+    lines: 526-537
+    hash: d033529e18f0cc62
+    anchor: 30bf16f24a156b3f
+  - path: internal/store/store.go
+    lines: 550-559
+    hash: d033529e18f0cc62
+    anchor: 4980e75b02bb0160
+  - path: internal/store/store.go
+    lines: 588-611
+    hash: d033529e18f0cc62
+    anchor: 580db9b4f65686ee
+  - path: internal/store/store.go
+    lines: 1157-1171
+    hash: d033529e18f0cc62
+    anchor: 2027601a597acc3e
+  - path: internal/store/store.go
+    lines: 639-704
+    hash: d033529e18f0cc62
+    anchor: 5608083e03799e0d
+  - path: internal/store/store.go
+    lines: 700-703
+    hash: d033529e18f0cc62
+    anchor: dbdf485da85c847f
+  - path: internal/store/store.go
+    lines: 706-725
+    hash: d033529e18f0cc62
+    anchor: 7269c0c5ba20e5c9
+  - path: internal/store/store.go
+    lines: 366-400
+    hash: d033529e18f0cc62
+    anchor: e2c66ce6d709a808
+  - path: internal/store/store.go
+    lines: 285-302
+    hash: d033529e18f0cc62
+    anchor: beb1adae733a88b9
+  - path: internal/store/store.go
+    lines: 498-523
+    hash: d033529e18f0cc62
+    anchor: 60d02c3169c20999
+  - path: internal/store/store.go
+    lines: 1129-1155
+    hash: d033529e18f0cc62
+    anchor: f3b491b62ba95b0d
+  - path: internal/flock/flock.go
+    lines: 1-5
+    hash: eac3b13c84379030
+    anchor: 9b98371b33c69c0e
+  - path: internal/flock/flock.go
+    lines: 41-59
+    hash: eac3b13c84379030
+    anchor: 14e4f098eaa2d7fa
+  - path: internal/flock/flock.go
+    lines: 61-96
+    hash: eac3b13c84379030
+    anchor: 3941742e6bd8b526
+  - path: internal/fsx/policy.go
+    lines: 53-70
+    hash: 9b2c1ad43a228ecf
+    anchor: 3d189ba18e16a96d
+  - path: internal/fsx/policy.go
+    lines: 8-17
+    hash: 9b2c1ad43a228ecf
+    anchor: c5b0551a316ff240
+  - path: internal/fsx/policy.go
+    lines: 19-40
+    hash: 9b2c1ad43a228ecf
+    anchor: c57b1ea60c74d22f
+  - path: internal/fsx/policy.go
+    lines: 42-51
+    hash: 9b2c1ad43a228ecf
+    anchor: 95b42c72d6500f71
+  - path: internal/fsx/policy.go
+    lines: 72-105
+    hash: 9b2c1ad43a228ecf
+    anchor: 03685f9a3aaf75b2
+  - path: internal/fsx/ignore.go
+    lines: 18-61
+    hash: 8350b835e97a07b7
+    anchor: 9ea19c33b491164b
+  - path: internal/fsx/ignore.go
+    lines: 229-244
+    hash: 8350b835e97a07b7
+    anchor: b46f3d1930c6e482
+  - path: internal/fsx/ignore.go
+    lines: 18-20
+    hash: 8350b835e97a07b7
+    anchor: 28d9a24f596f0e03
+  - path: internal/fsx/policy.go
+    lines: 107-114
+    hash: 9b2c1ad43a228ecf
+    anchor: dde2d02d58a716d8
+  - path: internal/fsx/ignore.go
+    lines: 90-104
+    hash: 8350b835e97a07b7
+    anchor: dc5602f71ce1c243
+  - path: internal/fsx/root.go
+    lines: 52-74
+    hash: 147e4a3d2a8adf99
+    anchor: ede1b1540621193c
+  - path: internal/fsx/root.go
+    lines: 79-126
+    hash: 147e4a3d2a8adf99
+    anchor: 41863b644139c2c5
+  - path: internal/fsx/root.go
+    lines: 285-329
+    hash: 147e4a3d2a8adf99
+    anchor: 722fa3c0755202ab
+  - path: internal/fsx/root.go
+    lines: 331-393
+    hash: 147e4a3d2a8adf99
+    anchor: c394a96f304c6469
+  - path: internal/gitx/gitx.go
+    lines: 55-105
+    hash: da8cfa617f7e98fc
+    anchor: a12917cdbd339c0b
+  - path: internal/gitx/gitx.go
+    lines: 279-318
+    hash: da8cfa617f7e98fc
+    anchor: 17b2017159d024d1
+  - path: internal/gitx/gitx.go
+    lines: 336-358
+    hash: da8cfa617f7e98fc
+    anchor: 4b1209aa69133072
+  - path: internal/atomicfs/atomicfs.go
+    lines: 17-53
+    hash: 319e007d26deef6a
+    anchor: 388fc573828ddb03
+  - path: internal/atomicfs/atomicfs.go
+    lines: 77-124
+    hash: 319e007d26deef6a
+    anchor: c1f7f062441c7797
+  - path: internal/atomicfs/atomicfs_unix.go
+    lines: 7-22
+    hash: 1a9c4b985e16efad
+    anchor: aad65e80318f21fd
+  - path: internal/atomicfs/atomicfs_windows.go
+    lines: 17-59
+    hash: 4d9f7e12d97c73fa
+    anchor: a25d3fb8d6f775dc
+  - path: internal/store/store.go
+    lines: 464-471
+    hash: d033529e18f0cc62
+    anchor: 50ce687428951097
+  - path: internal/export/root.go
+    lines: 45-116
+    hash: fbef69db739f7fd8
+    anchor: 237fdfa72125cab7
+  - path: internal/export/root.go
+    lines: 305-373
+    hash: fbef69db739f7fd8
+    anchor: 19362210ba0d649a
+  - path: internal/fsx/root.go
+    lines: 103-126
+    hash: 147e4a3d2a8adf99
+    anchor: 995d740b7e665a2e
+  - path: internal/fsx/ignore.go
+    lines: 63-68
+    hash: 8350b835e97a07b7
+    anchor: 03e2a130b3867e65
+  - path: internal/atomicfs/atomicfs_windows.go
+    lines: 44-59
+    hash: 4d9f7e12d97c73fa
+    anchor: 524b4c45b14e789f
+  - path: internal/fsx/ignore.go
+    lines: 81-88
+    hash: 8350b835e97a07b7
+    anchor: 9a995405ceeb9a88
+related:
+  - modules/store
+  - modules/fsx
+  - modules/flock
+  - modules/atomicfs
+  - modules/gitx
+  - modules/export
+basis: source
+managed: true
+origin:
+  by: agent:paseo-default
+  run: 20261204T105555Z-2af228
+  commit: 74a64bc739616faacc2c6cbc1d06761edd4a91ff
+  at: "2026-12-04T11:04:43Z"
+scope_state:
+  files: 39
+  hash: 0a62a2a27ec88de6
+---
+
+## Responsibility
+
+This layer makes knowledge entries durable and safe on a shared disk. `internal/store` publishes entries into `.rwiki/knowledge` through staged, lock-protected transactions in `.rwiki/.txn`, with backups of replaced entries. `internal/fsx` confines all repository reads to a pinned `*os.Root`, enforces the layered ignore policy, and refuses symlink traversal. `internal/flock` gives crash-proof inter-process locking; `internal/atomicfs` makes single-file replacements visible atomically; `internal/gitx` supplies git plumbing (excludes, tracked-file lists, hooks dir); `internal/secrets` and `internal/export` keep credentials out of entries and out of export output.
+
+## Store: transactions and recovery
+
+A `Store` is bound to a project directory: `Dir = .rwiki/knowledge`, `TxnDir = .rwiki/.txn`, optional `BackupDir`, `KeepBackups` (default 20), and `LockTimeout` (default 10s) (`internal/store/store.go:63-85`). `Change` items carry one revision check each: `Check` non-nil means the entry must currently have that revision (`""` = must not exist), evaluated under the publication lock, or the whole publication fails with `ErrConflict` (`internal/store/store.go:526-537`). `CurrentRevision` returns `""` for missing entries and the string `"unreadable"` when the file cannot be read, so a conditional delete of a missing entry still succeeds (`internal/store/store.go:550-559`).
+
+`Publish` validates every id, enforces `MaxEntryBytes` per entry, and rejects a change whose parent directory would be named like another entry's file (`X.md` conflicts with `X/Y`) as `ErrUnsafe` (`internal/store/store.go:588-611`). It then pins the `.rwiki` root, acquires the lock inside the pinned `.txn` root via `flock.AcquireInRoot` (`ErrBusy` on timeout; `internal/store/store.go:1157-1171`), runs `recoverInRoot` to finish or discard in-flight publications, checks all revision conditions, encodes a JSON manifest (bounded by `maxManifestBytes`), stages new files into `.txn/<id>/new/` with `atomicfs.WriteFileInRoot`, prepares the complete backup set **before** touching any knowledge file, installs `manifest.json` last, and applies (`internal/store/store.go:639-704`). A failure mid-`applyInRoot` is not fatal: it returns the txn id marked "pending recovery" (`internal/store/store.go:700-703`).
+
+`Recover` takes the same lock and completes or discards pending txns (`internal/store/store.go:706-725`). `TxnStatus` classifies `.txn` children: `*.corrupt` names are quarantined, remaining real subdirectories are pending (`internal/store/store.go:366-400`). `Files` walks the knowledge tree through pinned roots and returns files plus invalid names, both sorted (`internal/store/store.go:285-302`). `Exists` uses `Lstat`, so a symbolic link named like an entry exists but is reported unsafe on read (`internal/store/store.go:498-523`). `Backups` lists publication backup directories, newest first (`internal/store/store.go:1129-1155`).
+
+## Multi-process locking
+
+`internal/flock` wraps kernel locks: `flock` on Unix, `LockFileEx` on Windows, so the kernel releases a lock when its holder crashes — there is no stale-lock detection and no window where two processes both believe they hold it (`internal/flock/flock.go:1-5`). `Acquire` polls `TryLock` with exponential backoff capped at 100ms until the deadline (`internal/flock/flock.go:41-59`). The root-scoped variant `TryLockInRoot` locks only a single regular filename inside an already-pinned `*os.Root`, refuses symlinks and irregular targets, retries a macOS `ENOENT` race on concurrent creation 8 times, and re-validates the target with `os.SameFile` before granting the lock (`internal/flock/flock.go:61-96`).
+
+## Ignore policy: tiers and hard limits
+
+`Policy` decides which repository paths may be read; enforcement is in code on every read, listing, and citation, not by prompts (`internal/fsx/policy.go:53-70`). `Policy.Excluded` returns one of the reason codes `secret`, `internal`, `generated`, `ignored`, `configured`, `symlink` (`internal/fsx/policy.go:8-17`). Two built-in pattern lists gate it: `DefaultSecretPatterns` (credentials, keys, cloud provider config) which projects may only **add** to, never remove, and matches case-insensitively so `.ENV` cannot open `.env`; `secretAllow` re-admits templates like `.env.example` (`internal/fsx/policy.go:19-40`). `DefaultGeneratedDirs` covers dependency/build/cache directories (`internal/fsx/policy.go:42-51`). `LoadIgnore` compiles the engine into a clone, so callers can share base configs safely, and exposes `ActiveIgnoreSources` / `RefusedIgnoreSources` for diagnostics (`internal/fsx/policy.go:72-105`).
+
+`buildIgnoreEngine` layers ten tiers from lowest to highest precedence (`internal/fsx/ignore.go:18-61`): generated dirs, git global excludes (`core.excludesFile`), git local `.git/info/exclude`, `.gitignore` (parent repo + project + nested), project-configured `ignore_files` (opt-in, e.g. `.cursorignore`), `.ignore`, `.rgignore`, `.repowikiignore`, `.rwikiignore`, and `.rwiki/config.yaml` exclude/include. Tracked files are precomputed into maps so Git-only tiers apply only to untracked files while RepoWiki tiers apply even to tracked ones (`internal/fsx/ignore.go:189-206, 63-68`). Git global/local files are trusted as user configuration but their resolved targets are classified; refusals are recorded as sanitized `RefusedIgnoreSource{Tier, Reason}` — never file content or secret targets (`internal/fsx/ignore.go:253-278, 81-88`). Project-controlled rule files go through the same hard limits as ordinary reads (`readConfinedIgnoreFile`), so an ignore file cannot smuggle internal or credential content into explain-path output (`internal/fsx/ignore.go:229-244`). The hard limits (outside root, symlink, internal metadata, built-in secrets) run before every tier and can never be overridden by any negation or include pattern (`internal/fsx/ignore.go:18-20`, `internal/fsx/policy.go:107-114`). `ExplainPath` returns the full `PathExplanation` (allowed, reason, matched rule + source + line, active/refused sources, git-tracked flag) backing the `explain-path` CLI diagnostic (`internal/fsx/ignore.go:90-104`).
+
+## Confined root access
+
+`Root.Open` resolves the directory through `EvalSymlinks` and pins it with `os.OpenRoot`, loading ignore files when the policy has none (`internal/fsx/root.go:52-74`). `Clean` rejects NUL, backslash, absolute paths, drive-letter prefixes, and `..` escapes; under the Windows build tag it additionally rejects alternate data streams (`a.txt:x`), trailing dots/spaces (`.env.` opens `.env`), and 8.3 short names (`GIT~1` can be `.git`) (`internal/fsx/root.go:79-126`). Every accessor (`Stat`, `ReadFile`, `ReadDir`) re-checks the mode after opening: non-regular files, symlinks, and directories that changed while opening (`os.SameFile` mismatch) are refused; `ReadFile` enforces a byte limit (`ErrTooLarge`) and `ReadText` additionally requires `IsText` (`internal/fsx/root.go:285-329`). `ReadDir` prunes excluded children and treats hard-limit-excluded directories as errors rather than skippable entries (`internal/fsx/root.go:331-393`).
+
+## Git plumbing
+
+`Repo` captures the work tree (`Top`), its git dir, and the shared `CommonDir` (which differs for linked worktrees); `Find` obtains all three in one `git rev-parse` call (`internal/gitx/gitx.go:55-105`). `HooksDir` honors `core.hooksPath` and resolves any `..` parent through symlinks but deliberately leaves the final component unresolved so a hook-file fingerprint can refuse a symlinked hook (`internal/gitx/gitx.go:279-318`). `ListFiles` runs `ls-files -z --cached --others --exclude-standard --deduplicate` (deleted tracked files may be listed; callers check existence) while `TrackedFiles` runs bare `ls-files -z --cached` for the ignore engine's tracking semantics (`internal/gitx/gitx.go:336-358`).
+
+## Atomic writes and platform variants
+
+`atomicfs.WriteFile` creates a `.tmp-<name>-*` sibling, writes, `Sync`s the file, chmods, atomically replaces the target, then `SyncDir`s the containing directory (`internal/atomicfs/atomicfs.go:17-53`). The root variant `WriteFileInRoot` only writes a single leaf name inside a pinned root, refuses symlink/irregular existing targets via `Lstat`, allocates the temp name with `O_EXCL` plus random suffix, and renames within the root (`internal/atomicfs/atomicfs.go:77-124`). Platform differences live in build-tagged files: Unix `replaceFile` is a plain `os.Rename` and `syncDir` fsyncs the directory handle (`internal/atomicfs/atomicfs_unix.go:7-22`); Windows uses `root.Rename` (POSIX-semantic `NtSetInformationFile` rename with replace-if-exists) and retries with bounded backoff **only when contention is positively identified** (never for permanent ACL denials), with a 12-attempt cap and a 2-attempt zero-sleep recheck window for cleared sharing conflicts; `SyncDir` on Windows only verifies the directory exists and claims no durability guarantee (`internal/atomicfs/atomicfs_windows.go:17-59`). Entry file modes account for this too: `PublishedEntryState` reports `0o666` on Windows instead of Unix rwx bits, since Windows reports the DOS writable attribute (`internal/store/store.go:464-471`).
+
+## Secret redaction and export safety
+
+`secrets.Scan` is deliberately biased toward flagging — a false positive costs a rewrite, a false negative leaks a key. It matches twelve regex rules (private-key blocks, AWS/GitHub/GitLab/Slack/OpenAI/Google/Stripe tokens, JWT, URL-embedded credentials, `password=`/`api_key=`-style assignments); the last three classes also require the captured value to pass `looksRandom` (mixed letters/digits, entropy ≥ 3.3) so placeholders like `your-password-here` are skipped, and findings are redacted to their first four characters (`internal/secrets/secrets.go:1-66, 68-109`).
+
+Export output is written through a confined `exportRoot`: symlink targets and non-directories are refused up front; a missing target is created through the deepest existing ancestor and re-verified with `EvalSymlinks` plus `os.SameFile` against the visible path so a concurrent directory swap is detected (`internal/export/root.go:45-116`). Each `writeFile` pins the parent directory, writes to a temp file inside it, syncs, then renames only if the destination is unchanged since the pre-check ("destination changed during export"), and refuses non-regular targets (`internal/export/root.go:305-373`).
+
+## Publication flow
+
+```mermaid
+flowchart TD
+  C[[]Change] --> P[Store.Publish]
+  P --> L[lockInRoot: flock on .txn/lock]
+  L --> R[recoverInRoot: finish/discard pending txns]
+  R --> CK[check Check revisions → ErrConflict]
+  CK --> ST[stage new/ files via atomicfs.WriteFileInRoot]
+  ST --> BK[prepare full backup set]
+  BK --> MF[install manifest.json atomically]
+  MF --> AP[applyInRoot: rename into .rwiki/knowledge]
+  AP --> CR[crash mid-apply → txn stays pending]
+  CR -.next Publish or Recover.-> R
+```
+
+## Pitfalls
+
+- Revision strings: `""` means "must not exist", `"unreadable"` is a literal marker, never a real revision — condition a delete only against `""` (`internal/store/store.go:550-559`).
+- Do not add a retry loop around `Store.Publish` without re-reading the revision; `ErrConflict` means concurrent writer state, not a transient error (`internal/store/store.go:526-537`).
+- `Root.Clean`'s Windows alias checks are gated by the `windowsNames` variable (a variable, not just the build tag, so tests exercise them everywhere); keep it that way if extending path validation (`internal/fsx/root.go:103-126`).
+- Git-only ignore tiers must keep applying to untracked files only; RepoWiki tiers apply even to tracked files — mixing that up silently changes exclusion of committed files (`internal/fsx/ignore.go:63-68`).
+- On Windows, `atomicfs.SyncDir` guarantees nothing about directory-entry durability; code must not rely on post-rename durability there (`internal/atomicfs/atomicfs_windows.go:44-59`).
+- Ignore-file refusals must stay content-free: only tier + sanitized reason may be recorded in `RefusedIgnoreSource` (`internal/fsx/ignore.go:81-88`).
