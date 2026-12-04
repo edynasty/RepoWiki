@@ -556,6 +556,10 @@ func TestCitationsEdges(t *testing.T) {
 			".env|1",
 			".github/workflows/ci.yml|",
 		}},
+		// Network IP:port and host:port spans are service endpoints, not source citations.
+		{"Endpoints `127.0.0.1:8080`, `0.0.0.0:9000`, `nacos.internal:8848`, `redis.svc:6379`, and `api.example.com:443`.", nil},
+		// Real file citations with line numbers still resolve normally.
+		{"Real file `src/app.ts:42` and `docker-compose.yml:10-25`.", []string{"src/app.ts|42", "docker-compose.yml|10-25"}},
 	}
 	for _, c := range cases {
 		got := citationList(Citations(c.body))

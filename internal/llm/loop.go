@@ -121,6 +121,11 @@ type LoopOptions struct {
 	EpochTriggerTokens int
 	// MaxToolOutput caps one tool result in bytes (default 24000).
 	MaxToolOutput int
+	// MaxTurnToolOutput optionally caps cumulative new tool-output bytes
+	// appended in a single turn across parallel tool calls (0 = context
+	// headroom only). Keeping per-turn new input bounded reduces cache_write
+	// spikes and keeps prompt-cache hit rates high.
+	MaxTurnToolOutput int
 	// PromptCacheKey optionally routes requests with the same static prefix
 	// family to the same warm cache bucket on capability-confirmed endpoints.
 	PromptCacheKey string
@@ -478,6 +483,9 @@ func (c *Client) Run(ctx context.Context, msgs []Message, tools []Tool, o LoopOp
 			availTokens = 0
 		}
 		batchBytes := availTokens * 4
+		if o.MaxTurnToolOutput > 0 && batchBytes > o.MaxTurnToolOutput {
+			batchBytes = o.MaxTurnToolOutput
+		}
 
 		msgs = append(msgs, m)
 		batchStart := len(msgs)

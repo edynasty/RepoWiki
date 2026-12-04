@@ -44,7 +44,7 @@ const (
 const (
 	RecommendedCodexModel           = "gpt-6-luna"
 	RecommendedCodexReasoningEffort = "medium"
-	RecommendedCodexTimeoutSeconds  = 300
+	RecommendedCodexTimeoutSeconds  = 0
 )
 
 // Executor resolution sources distinguish user-defined profiles, RepoWiki's
@@ -113,6 +113,8 @@ type ExecutorProfile struct {
 
 	// Shared limits.
 	TimeoutSeconds int         `yaml:"timeout_seconds,omitempty"`
+	MaxReadLines   int         `yaml:"max_read_lines,omitempty"`
+	MaxToolBytes   int         `yaml:"max_tool_bytes,omitempty"`
 	Budget         Budget      `yaml:"budget,omitempty"`
 	Cache          CacheConfig `yaml:"cache,omitempty"`
 }

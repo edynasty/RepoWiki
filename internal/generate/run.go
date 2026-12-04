@@ -82,6 +82,26 @@ type Options struct {
 	Subscription bool
 	// PriceRoute is the effective API base URL or an explicitly named Agent route.
 	PriceRoute string
+	// OverviewFirst schedules the project overview task in the first wave
+	// (progressive Qoder-style catalog-then-overview flow) so readers can
+	// inspect the overview immediately while modules generate in parallel.
+	OverviewFirst bool
+	// ProgressiveCatalog enables Qoder-style multi-level LLM catalog planning
+	// (Level 1 -> Level 2 -> Level 3 -> ...), streaming each level into
+	// progress.json and persisting catalog.json for seamless Pause/Resume.
+	ProgressiveCatalog bool
+	// CatalogMaxDepth bounds progressive catalog expansion depth (default 3 =>
+	// up to 4 levels: L1..L4).
+	CatalogMaxDepth int
+	// ReplanCatalog forces fresh progressive catalog planning even when a
+	// completed catalog.json already exists for this worktree and language.
+	ReplanCatalog bool
+	// ContextTokens, MaxReadLines, and MaxToolBytes bound working context and
+	// per-turn new input (run-wide constants so static prompt prefixes stay
+	// 100% cacheable across tasks).
+	ContextTokens int
+	MaxReadLines  int
+	MaxToolBytes  int
 	// Progress receives one line per event (may be nil).
 	Progress func(string)
 }
@@ -188,26 +208,16 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 		defer func() { _ = lock.File().Truncate(0) }()
 		writeHolder(lock, rep)
 	}
-	p, err := eng.Plan(ctx, false)
-	if err != nil {
-		return nil, err
-	}
-	tasks := selectTasks(p.Tasks, o)
-	rep.Planned = len(tasks)
-	if o.DryRun || len(tasks) == 0 {
-		for _, t := range tasks {
-			rep.Tasks = append(rep.Tasks, TaskReport{ID: t.ID, Action: t.Action, Status: StatusPlanned})
+	var commitShort, branchName string
+	if eng.P.Git != nil {
+		if h := strings.TrimSpace(eng.P.Git.Head(ctx)); h != "" {
+			if len(h) > 7 {
+				commitShort = h[:7]
+			} else {
+				commitShort = h
+			}
 		}
-		rep.Pending = len(p.Tasks)
-		cov := p.Coverage
-		rep.Coverage = &cov
-		rep.Seconds = time.Since(rep.Started).Seconds()
-		return rep, nil
-	}
-
-	bus := o.Observer
-	if bus == nil {
-		bus = observe.NewBus(observe.BusDefaults{})
+		branchName = strings.TrimSpace(eng.P.Git.Branch(ctx))
 	}
 	var reqModel, reqEffort, profSource, proto string
 	if mp, ok := o.Executor.(MetaProvider); ok {
@@ -218,6 +228,225 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 	}
 	if me, ok := o.Executor.(*ModelExecutor); ok && me.Client != nil {
 		proto = me.Client.Protocol()
+	}
+	progSnap := observe.ProgressSnapshot{
+		RunID:     rep.Run,
+		Operation: rep.Operation,
+		Stage:     observe.StageInitializing,
+		Message:   "正在初始化分析",
+		Executor:  rep.Executor,
+		Model:     reqModel,
+		Language:  eng.P.Config.Language,
+		Commit:    commitShort,
+		Branch:    branchName,
+		Active:    true,
+		Started:   rep.Started,
+		Tasks:     []observe.ProgressTask{},
+	}
+	if !o.DryRun {
+		_ = obsStore.WriteProgress(progSnap)
+	}
+	p, err := eng.Plan(ctx, false)
+	if err != nil {
+		if !o.DryRun {
+			now := time.Now().UTC()
+			progSnap.Active = false
+			progSnap.Stage = observe.StageFailed
+			progSnap.Message = err.Error()
+			progSnap.Finished = &now
+			_ = obsStore.WriteProgress(progSnap)
+		}
+		return nil, err
+	}
+
+	// Build existing entry lookup so progressive catalog planning and resume
+	// mark already-published entries accurately.
+	existingSet := map[string]bool{}
+	existingItems, _ := eng.Items()
+	for _, it := range existingItems {
+		if it.Err == nil && it.Entry != nil {
+			existingSet[it.Entry.ID] = true
+		}
+	}
+
+	catalogMeta := map[string]observe.CatalogNode{}
+	allPlanned := append([]plan.Task(nil), p.Tasks...)
+
+	if o.ProgressiveCatalog && !o.DryRun {
+		maxDepth := o.CatalogMaxDepth
+		if maxDepth <= 0 {
+			maxDepth = defaultCatalogMaxDepth
+		}
+		progSnap.CatalogMaxDepth = maxDepth + 1
+
+		var cat *observe.CatalogPlan
+		if !o.ReplanCatalog {
+			if saved, readErr := obsStore.ReadCatalog(); readErr == nil && saved != nil && saved.Complete && saved.Language == eng.P.Config.Language && len(saved.Nodes) > 0 {
+				cat = saved
+			}
+		}
+
+		if cat == nil && (o.Operation != "update" || o.Actions[plan.ActionCreate]) {
+			if completer, ok := o.Executor.(TextCompleter); ok {
+				if projectFiles, fErr := eng.ProjectFiles(ctx); fErr == nil && len(projectFiles) > 0 {
+					cacheKey := buildPromptCacheKey(eng.P.Root, eng.P.Name(), eng.P.Config.Language, rep.Executor, "catalog")
+					plannedCat, cErr := PlanProgressiveCatalog(
+						ctx,
+						eng,
+						projectFiles,
+						p,
+						completer,
+						CatalogPlanOptions{
+							MaxDepth:    maxDepth,
+							Concurrency: o.Concurrency,
+							Language:    eng.P.Config.Language,
+							Commit:      commitShort,
+							CacheKey:    cacheKey,
+						},
+						func(depth int, message string, nodes []observe.CatalogNode) {
+							progSnap.Stage = observe.StageCatalogPlanning
+							progSnap.CatalogDepth = depth
+							progSnap.CatalogMaxDepth = maxDepth + 1
+							progSnap.CatalogPlanned = len(nodes)
+							progSnap.Message = message
+							liveTasks := make([]observe.ProgressTask, 0, len(nodes))
+							seenLive := make(map[string]bool, len(nodes))
+							for _, n := range nodes {
+								seenLive[n.ID] = true
+								st := "pending"
+								act := plan.ActionCreate
+								if existingSet[n.ID] {
+									st = StatusPublished
+									act = "existing"
+								}
+								liveTasks = append(liveTasks, observe.ProgressTask{
+									ID:       n.ID,
+									Title:    n.Title,
+									Kind:     n.Kind,
+									Action:   act,
+									Phase:    n.Level + 1,
+									ParentID: n.ParentID,
+									Level:    n.Level,
+									Order:    n.Order,
+									Scope:    n.Scope,
+									Read:     n.Read,
+									Status:   st,
+								})
+							}
+							for _, it := range existingItems {
+								if it.Err == nil && it.Entry != nil && !seenLive[it.Entry.ID] {
+									liveTasks = append(liveTasks, observe.ProgressTask{
+										ID:     it.Entry.ID,
+										Title:  it.Entry.Title,
+										Kind:   string(it.Entry.Kind),
+										Action: "existing",
+										Phase:  0,
+										Level:  strings.Count(it.Entry.ID, "/"),
+										Scope:  it.Entry.Scope,
+										Status: StatusPublished,
+									})
+								}
+							}
+							progSnap.Tasks = liveTasks
+							_ = obsStore.WriteProgress(progSnap)
+							if len(nodes) > 0 {
+								_ = obsStore.WriteCatalog(observe.CatalogPlan{
+									Language:   eng.P.Config.Language,
+									Commit:     commitShort,
+									MaxDepth:   maxDepth,
+									BuiltDepth: depth,
+									Complete:   false,
+									Nodes:      nodes,
+								})
+							}
+							if o.Progress != nil {
+								o.Progress(message)
+							}
+						},
+					)
+					if cErr == nil && plannedCat != nil && len(plannedCat.Nodes) > 0 {
+						cat = plannedCat
+						_ = obsStore.WriteCatalog(*cat)
+					} else if ctx.Err() != nil {
+						now := time.Now().UTC()
+						progSnap.Active = false
+						progSnap.Stage = observe.StagePaused
+						progSnap.Message = "目录规划已暂停"
+						progSnap.Finished = &now
+						_ = obsStore.WriteProgress(progSnap)
+						return nil, ctx.Err()
+					}
+				}
+			}
+		}
+
+		if cat != nil && len(cat.Nodes) > 0 {
+			for _, n := range cat.Nodes {
+				catalogMeta[n.ID] = n
+			}
+			// When explicit --only targets or --replan-catalog are given, allow
+			// regenerating even already-existing nodes from the catalog.
+			skipExisting := existingSet
+			if len(o.Only) > 0 || o.ReplanCatalog {
+				skipExisting = map[string]bool{}
+			}
+			catTasks := CatalogToTasks(cat, skipExisting)
+			// When regenerating an entry that already exists on disk, mark it
+			// ActionRefresh so publication uses the current revision instead of
+			// failing with a create-conflict.
+			for i := range catTasks {
+				if existingSet[catTasks[i].ID] {
+					catTasks[i].Action = plan.ActionRefresh
+				}
+			}
+			// Preserve refresh/extend tasks (and newly added uncovered modules)
+			// detected by the baseline planner.
+			seenTask := make(map[string]bool, len(catTasks))
+			for _, ct := range catTasks {
+				seenTask[ct.ID] = true
+			}
+			for _, bt := range p.Tasks {
+				if (bt.Action == plan.ActionRefresh || bt.Action == plan.ActionExtend) && !seenTask[bt.ID] {
+					catTasks = append(catTasks, bt)
+					seenTask[bt.ID] = true
+				}
+			}
+			allPlanned = catTasks
+		}
+	}
+
+	if o.OverviewFirst {
+		for i := range allPlanned {
+			if allPlanned[i].ID == "overview" && allPlanned[i].Phase > 0 {
+				allPlanned[i].Phase = 0
+			}
+		}
+		sort.SliceStable(allPlanned, func(i, j int) bool { return allPlanned[i].Phase < allPlanned[j].Phase })
+	}
+	tasks := selectTasks(allPlanned, o)
+	rep.Planned = len(tasks)
+	if o.DryRun || len(tasks) == 0 {
+		for _, t := range tasks {
+			rep.Tasks = append(rep.Tasks, TaskReport{ID: t.ID, Action: t.Action, Status: StatusPlanned})
+		}
+		rep.Pending = len(p.Tasks)
+		cov := p.Coverage
+		rep.Coverage = &cov
+		rep.Seconds = time.Since(rep.Started).Seconds()
+		if !o.DryRun && len(tasks) == 0 {
+			now := time.Now().UTC()
+			progSnap.Active = false
+			progSnap.Stage = observe.StageCompleted
+			progSnap.Message = "知识库已是最新"
+			progSnap.Finished = &now
+			_ = obsStore.WriteProgress(progSnap)
+		}
+		return rep, nil
+	}
+
+	bus := o.Observer
+	if bus == nil {
+		bus = observe.NewBus(observe.BusDefaults{})
 	}
 	bus.SetDefaults(observe.BusDefaults{
 		RunID:           rep.Run,
@@ -245,6 +474,66 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 	}
 
 	coldGate := newColdPrefixGate(o.ColdStartStaggerTimeout)
+	progTasks := make([]observe.ProgressTask, 0, len(tasks))
+	plannedSet := make(map[string]bool, len(tasks))
+	for idx, t := range tasks {
+		plannedSet[t.ID] = true
+		pt := observe.ProgressTask{
+			ID:     t.ID,
+			Title:  t.Title,
+			Kind:   string(t.Kind),
+			Action: t.Action,
+			Phase:  t.Phase,
+			Level:  strings.Count(t.ID, "/"),
+			Order:  idx + 1,
+			Scope:  t.Scope,
+			Read:   t.Read,
+			Status: "pending",
+		}
+		if cm, ok := catalogMeta[t.ID]; ok {
+			pt.ParentID = cm.ParentID
+			pt.Level = cm.Level
+			pt.Order = cm.Order
+		}
+		progTasks = append(progTasks, pt)
+	}
+	// Include already-published entries when running a full/resumed generation so
+	// the progressive catalog reflects cumulative completion (e.g. 5/24 -> 24/24).
+	if len(o.Only) == 0 {
+		for _, it := range existingItems {
+			if it.Err != nil || it.Entry == nil || plannedSet[it.Entry.ID] {
+				continue
+			}
+			pt := observe.ProgressTask{
+				ID:     it.Entry.ID,
+				Title:  it.Entry.Title,
+				Kind:   string(it.Entry.Kind),
+				Action: "existing",
+				Phase:  0,
+				Level:  strings.Count(it.Entry.ID, "/"),
+				Scope:  it.Entry.Scope,
+				Status: StatusPublished,
+			}
+			if cm, ok := catalogMeta[it.Entry.ID]; ok {
+				pt.ParentID = cm.ParentID
+				pt.Level = cm.Level
+				pt.Order = cm.Order
+			}
+			progTasks = append(progTasks, pt)
+		}
+	}
+	sort.SliceStable(progTasks, func(i, j int) bool {
+		if progTasks[i].Order != progTasks[j].Order {
+			return progTasks[i].Order < progTasks[j].Order
+		}
+		return progTasks[i].ID < progTasks[j].ID
+	})
+	progSnap.Stage = observe.StageCatalogPlanning
+	progSnap.CatalogPlanned = len(progTasks)
+	progSnap.Message = "目录规划完成，准备生成文档"
+	progSnap.Tasks = progTasks
+	_ = obsStore.WriteProgress(progSnap)
+
 	r := &runner{
 		eng:            eng,
 		o:              o,
@@ -253,6 +542,8 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 		projectContext: buildStableProjectContext(p),
 		bus:            bus,
 		coldGate:       coldGate,
+		obsStore:       obsStore,
+		prog:           progSnap,
 	}
 	r.promptCacheKey = buildPromptCacheKey(eng.P.Root, eng.P.Name(), eng.P.Config.Language, rep.Executor, r.projectContext)
 	if oa, ok := o.Executor.(ObserverAware); ok {
@@ -269,6 +560,7 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 			"strategy":    strategy,
 		},
 	})
+	r.setProgressStage(observe.StageGenerating, "正在生成文档")
 	r.say("run %s: %d tasks with %s", rep.Run, len(tasks), rep.Executor)
 	// Phases run in order: later entries (architecture, overview) build on
 	// the earlier ones (modules).
@@ -291,6 +583,7 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 		if !r.done(t.ID) {
 			rep.Tasks = append(rep.Tasks, TaskReport{ID: t.ID, Action: t.Action, Status: StatusSkipped})
 			r.emit(observe.Event{Type: observe.EventTaskSkipped, TaskID: t.ID, Status: StatusSkipped})
+			r.updateProgressTask(t.ID, StatusSkipped, "", 0, "")
 		}
 	}
 	rep.Stats = o.Executor.Meter().Stats()
@@ -392,6 +685,21 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 	}
 	rep.Evidence = &evidence
 	finished := time.Now().UTC()
+	finalStage := observe.StageCompleted
+	finalMsg := "生成完成"
+	switch {
+	case rep.Stopped == "interrupted":
+		finalStage = observe.StagePaused
+		finalMsg = "已暂停，可继续生成剩余页面"
+	case rep.Stopped != "" || rep.Failed > 0 || rep.Rejected > 0:
+		finalStage = observe.StageFailed
+		if rep.Stopped != "" {
+			finalMsg = rep.Stopped
+		} else {
+			finalMsg = fmt.Sprintf("完成 %d 篇，失败 %d 篇", rep.Published+rep.Unchanged, rep.Failed+rep.Rejected)
+		}
+	}
+	r.finishProgress(finalStage, finalMsg, rep.Stopped, rep.ObservedModel, finished)
 	if err := obsStore.WriteSummary(rep.Run, rep, &observe.RunMeta{
 		RunID:                    rep.Run,
 		Operation:                rep.Operation,
@@ -463,7 +771,88 @@ type runner struct {
 	promptCacheKey string
 	bus            *observe.Bus
 	coldGate       *coldPrefixGate
+	obsStore       *observe.Store
+	progMu         sync.Mutex
+	prog           observe.ProgressSnapshot
 	sessionSeq     atomic.Uint64
+}
+
+func (r *runner) setProgressStage(stage, message string) {
+	if r.obsStore == nil {
+		return
+	}
+	r.progMu.Lock()
+	r.prog.Stage = stage
+	r.prog.Message = message
+	r.syncProgressStatsLocked()
+	snap := r.cloneProgressLocked()
+	r.progMu.Unlock()
+	_ = r.obsStore.WriteProgress(snap)
+}
+
+func (r *runner) updateProgressTask(id, status, workerID string, durMs int64, errMsg string) {
+	if r.obsStore == nil {
+		return
+	}
+	r.progMu.Lock()
+	for i := range r.prog.Tasks {
+		if r.prog.Tasks[i].ID == id {
+			r.prog.Tasks[i].Status = status
+			if workerID != "" {
+				r.prog.Tasks[i].WorkerID = workerID
+			}
+			if durMs > 0 {
+				r.prog.Tasks[i].DurationMs = durMs
+			}
+			if errMsg != "" {
+				r.prog.Tasks[i].Error = errMsg
+			}
+			break
+		}
+	}
+	r.syncProgressStatsLocked()
+	snap := r.cloneProgressLocked()
+	r.progMu.Unlock()
+	_ = r.obsStore.WriteProgress(snap)
+}
+
+func (r *runner) finishProgress(stage, message, stopped, observedModel string, finished time.Time) {
+	if r.obsStore == nil {
+		return
+	}
+	r.progMu.Lock()
+	r.prog.Stage = stage
+	r.prog.Message = message
+	r.prog.Stopped = stopped
+	if observedModel != "" {
+		r.prog.Model = observedModel
+	}
+	r.prog.Active = false
+	r.prog.Finished = &finished
+	r.syncProgressStatsLocked()
+	snap := r.cloneProgressLocked()
+	r.progMu.Unlock()
+	_ = r.obsStore.WriteProgress(snap)
+}
+
+func (r *runner) syncProgressStatsLocked() {
+	if r.o.Executor == nil || r.o.Executor.Meter() == nil {
+		return
+	}
+	st := r.o.Executor.Meter().Stats()
+	r.prog.InputTokens = st.PromptTokens
+	r.prog.CachedTokens = st.CachedTokens
+	r.prog.OutputTokens = st.CompletionTokens
+	if st.OverallCacheHitRate != nil {
+		v := *st.OverallCacheHitRate
+		r.prog.CacheHitRate = &v
+	}
+}
+
+func (r *runner) cloneProgressLocked() observe.ProgressSnapshot {
+	snap := r.prog
+	snap.Tasks = append([]observe.ProgressTask(nil), r.prog.Tasks...)
+	return snap
 }
 
 func (r *runner) emit(ev observe.Event) {
@@ -527,15 +916,19 @@ func (r *runner) runTask(ctx context.Context, t plan.Task, workerID string) (tr 
 		switch tr.Status {
 		case StatusPublished, StatusUnchanged:
 			r.emit(observe.Event{Type: observe.EventTaskCompleted, TaskID: t.ID, WorkerID: workerID, SessionID: sessID, Status: tr.Status, DurationMs: durMs})
+			r.updateProgressTask(t.ID, tr.Status, workerID, durMs, "")
 		case StatusRejected:
 			r.emit(observe.Event{Type: observe.EventTaskRejected, TaskID: t.ID, WorkerID: workerID, SessionID: sessID, Status: tr.Status, DurationMs: durMs, ErrorCode: tr.ErrorCode})
+			r.updateProgressTask(t.ID, tr.Status, workerID, durMs, tr.Error)
 		default:
 			r.emit(observe.Event{Type: observe.EventTaskFailed, TaskID: t.ID, WorkerID: workerID, SessionID: sessID, Status: tr.Status, DurationMs: durMs, ErrorCode: tr.ErrorCode, HTTPStatus: tr.HTTPStatus, Message: tr.Error})
+			r.updateProgressTask(t.ID, tr.Status, workerID, durMs, tr.Error)
 		}
 	}()
 
 	r.emit(observe.Event{Type: observe.EventTaskStarted, TaskID: t.ID, WorkerID: workerID, SessionID: sessID, Status: "running", Meta: map[string]any{"action": t.Action, "affinity_group": affGroup}})
 	r.emit(observe.Event{Type: observe.EventSessionStarted, TaskID: t.ID, WorkerID: workerID, SessionID: sessID, Status: "started"})
+	r.updateProgressTask(t.ID, "running", workerID, 0, "")
 
 	req, rev, snapshot := r.prepare(ctx, t)
 	log := &ReadLog{}
@@ -677,6 +1070,9 @@ func (r *runner) prepare(ctx context.Context, t plan.Task) (*Request, string, ma
 		IgnoreSummary:  e.Root.Policy.PromptSummary(),
 		ProjectContext: r.projectContext,
 		PromptCacheKey: r.promptCacheKey,
+		ContextTokens:  r.o.ContextTokens,
+		MaxReadLines:   r.o.MaxReadLines,
+		MaxToolBytes:   r.o.MaxToolBytes,
 		Writes:         r.writes,
 	}
 	rev := e.Store.CurrentRevision(t.ID)

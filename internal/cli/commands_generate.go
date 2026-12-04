@@ -35,7 +35,13 @@ type runFlags struct {
 	only                             []string
 	maxTasks, concurrency            int
 	outputMode, strategy             string
-	dryRun                           bool
+	dryRun, overviewFirst            bool
+	progressiveCatalog               bool
+	catalogDepth                     int
+	replanCatalog                    bool
+	contextTokens                    int
+	maxReadLines                     int
+	maxToolBytes                     int
 }
 
 func addRunFlags(f *flags) func() runFlags {
@@ -50,9 +56,18 @@ func addRunFlags(f *flags) func() runFlags {
 	outMode := f.String("output", "auto", "live output mode: auto (TTY dashboard, plain in pipes), plain, json, or jsonl")
 	strategy := f.String("strategy", "", "parallel scheduling strategy: prefix-affinity (default), module-group, or independent")
 	dryRun := f.Bool("dry-run", "show the tasks that would run; call no model or agent")
+	overviewFirst := f.Bool("overview-first", "generate the project overview in the first wave so readers can inspect it immediately")
+	progressiveCatalog := f.Bool("progressive-catalog", "plan a progressive multi-level Wiki catalog (L1 -> L2 -> L3 -> L4) before generating pages")
+	catalogDepth := f.Int("catalog-depth", 3, "maximum expansion depth for --progressive-catalog (default 3 => up to 4 levels)")
+	replanCatalog := f.Bool("replan-catalog", "discard saved progressive catalog and re-plan from scratch")
+	contextTokens := f.Int("context-tokens", 0, "context window budget in tokens (0 = profile/default 64000; controls Direct API epoch reset & omp compaction threshold)")
+	maxReadLines := f.Int("max-read-lines", 0, "cap lines returned per file read call to limit new input and keep prompt cache hit rate high (0 = profile/default)")
+	maxToolBytes := f.Int("max-tool-bytes", 0, "cap bytes returned per tool call (0 = profile/default; per-turn batch capped at 2x)")
 	return func() runFlags {
 		return runFlags{executor: *executor, model: *model, reasoningEffort: *effort, maxRequests: *requests, maxTokens: *tokens,
-			only: *only, maxTasks: *tasks, concurrency: *concurrency, outputMode: *outMode, strategy: *strategy, dryRun: *dryRun}
+			only: *only, maxTasks: *tasks, concurrency: *concurrency, outputMode: *outMode, strategy: *strategy, dryRun: *dryRun,
+			overviewFirst: *overviewFirst, progressiveCatalog: *progressiveCatalog, catalogDepth: *catalogDepth, replanCatalog: *replanCatalog,
+			contextTokens: *contextTokens, maxReadLines: *maxReadLines, maxToolBytes: *maxToolBytes}
 	}
 }
 
@@ -116,6 +131,9 @@ func runTasks(ctx context.Context, env *Env, op string, actions map[string]bool,
 	o := generate.Options{
 		Operation: op, Actions: actions, Only: rf.only, MaxTasks: rf.maxTasks,
 		Concurrency: rf.concurrency, Strategy: strategy, DryRun: rf.dryRun,
+		OverviewFirst: rf.overviewFirst, ProgressiveCatalog: rf.progressiveCatalog,
+		CatalogMaxDepth: rf.catalogDepth, ReplanCatalog: rf.replanCatalog,
+		ContextTokens: rf.contextTokens, MaxReadLines: rf.maxReadLines, MaxToolBytes: rf.maxToolBytes,
 		PriceOverrides: cfg.Pricing,
 	}
 	if o.Concurrency == 0 {
@@ -150,9 +168,27 @@ func runTasks(ctx context.Context, env *Env, op string, actions map[string]bool,
 		switch e := exec.(type) {
 		case *generate.ModelExecutor:
 			o.PriceRoute = e.Client.PriceRoute()
+			if o.ContextTokens <= 0 {
+				o.ContextTokens = e.Loop.ContextTokens
+			}
+			if o.MaxReadLines <= 0 {
+				o.MaxReadLines = e.MaxReadLines
+			}
+			if o.MaxToolBytes <= 0 {
+				o.MaxToolBytes = e.Loop.MaxToolOutput
+			}
 		case *generate.AgentExecutor:
 			o.PriceRoute = e.PriceRoute
 			o.Subscription = e.Subscription
+			if o.ContextTokens <= 0 {
+				o.ContextTokens = e.ContextTokens
+			}
+			if o.MaxReadLines <= 0 {
+				o.MaxReadLines = e.MaxReadLines
+			}
+			if o.MaxToolBytes <= 0 {
+				o.MaxToolBytes = e.MaxToolBytes
+			}
 		}
 		bus = observe.NewBus(observe.BusDefaults{Executor: observe.SafeExecutorLabel(exec.Name())})
 		monWriter := env.Stderr
@@ -290,6 +326,24 @@ func resolveProfileWithOverrides(cfg *userconfig.Config, cfgPath string, rf runF
 	if eff := strings.TrimSpace(rf.reasoningEffort); eff != "" {
 		resolved.Profile.ReasoningEffort = eff
 	}
+	if rf.contextTokens < 0 {
+		return userconfig.ResolvedExecutor{}, usagef("--context-tokens must be >= 0")
+	}
+	if rf.maxReadLines < 0 {
+		return userconfig.ResolvedExecutor{}, usagef("--max-read-lines must be >= 0")
+	}
+	if rf.maxToolBytes < 0 {
+		return userconfig.ResolvedExecutor{}, usagef("--max-tool-bytes must be >= 0")
+	}
+	if rf.contextTokens > 0 {
+		resolved.Profile.ContextTokens = rf.contextTokens
+	}
+	if rf.maxReadLines > 0 {
+		resolved.Profile.MaxReadLines = rf.maxReadLines
+	}
+	if rf.maxToolBytes > 0 {
+		resolved.Profile.MaxToolBytes = rf.maxToolBytes
+	}
 	if err := resolved.Profile.ValidateModelOptions(); err != nil {
 		return userconfig.ResolvedExecutor{}, usagef("executor %q: %v", resolved.Name, err)
 	}
@@ -340,6 +394,9 @@ func buildExecutor(eng *engine.Engine, cfg *userconfig.Config, cfgPath string, r
 		a.RequestedReasoningEffort = strings.TrimSpace(resolved.Profile.ReasoningEffort)
 		a.PriceRoute = "agent:" + resolved.Name
 		a.Subscription = resolved.Profile.BillingMode == "subscription"
+		a.ContextTokens = resolved.Profile.ContextTokens
+		a.MaxReadLines = resolved.Profile.MaxReadLines
+		a.MaxToolBytes = resolved.Profile.MaxToolBytes
 		return a, nil
 	default:
 		return nil, &engine.Error{Code: engine.CodeNoExecutor, Msg: fmt.Sprintf("unsupported executor type %q", resolved.Profile.Type)}

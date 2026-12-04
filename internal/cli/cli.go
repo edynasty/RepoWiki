@@ -71,6 +71,7 @@ func init() {
 		{name: "generate", args: "[--executor E] [--model M] [--reasoning-effort L] [--max-requests N] [--max-tokens N] [--only IDS] [--max-tasks N] [--concurrency N] [--output auto|plain|json|jsonl] [--dry-run]", summary: "write the planned knowledge with a model or a coding agent", run: cmdGenerate},
 		{name: "update", args: "[--create] [--executor E] [--model M] [--reasoning-effort L] [--max-requests N] [--max-tokens N] [--only IDS] [--concurrency N] [--output auto|plain|json|jsonl] [--dry-run]", summary: "refresh stale and drifted entries (and missing ones with --create)", run: cmdUpdate},
 		{name: "runs", args: "list|show|watch [latest|RUN_ID]", summary: "inspect or watch recorded generate/update runs (read-only)", run: cmdRuns},
+		{name: "progress", args: "", summary: "live progressive catalog and generation progress snapshot (read-only)", run: cmdProgress},
 		{name: "logs", args: "[--run ID] [--task ID] [--worker W] [--type PREFIX] [--follow]", summary: "view redacted runtime event logs for a run (read-only)", run: cmdLogs},
 		{name: "hooks", args: "install|uninstall|status [--mode lazy|auto]", summary: "git hooks that record changes for lazy updates", run: cmdHooks},
 		{name: "skills", args: "install|uninstall|status [--agent A] [--project]", summary: "install the RepoWiki skill for coding agents", run: cmdSkills},

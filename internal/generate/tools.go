@@ -486,8 +486,24 @@ type fileRead struct {
 	hash     string
 }
 
-// prepareRead validates a request and captures its source version.
+// ToolOptions configures read-only tool limits for the embedded executor.
+type ToolOptions struct {
+	// MaxReadLines caps the number of lines returned by a single read_file
+	// call (default 400 when <= 0). Lower values (e.g. 150) keep per-turn new
+	// input bounded so prompt cache hit rates stay high.
+	MaxReadLines int
+}
+
+// prepareRead validates a request and captures its source version using the
+// default per-call line cap.
 func prepareRead(root *fsx.Root, raw json.RawMessage) (*fileRead, error) {
+	return prepareReadWithLimit(root, raw, maxReadLines)
+}
+
+func prepareReadWithLimit(root *fsx.Root, raw json.RawMessage, lineLimit int) (*fileRead, error) {
+	if lineLimit <= 0 {
+		lineLimit = maxReadLines
+	}
 	var a struct {
 		Path      string `json:"path"`
 		StartLine int    `json:"start_line"`
@@ -514,18 +530,26 @@ func prepareRead(root *fsx.Root, raw json.RawMessage) (*fileRead, error) {
 		to = len(lines)
 	}
 	truncated := false
-	if from <= len(lines) && to-from+1 > maxReadLines {
-		to = from + maxReadLines - 1
+	if from <= len(lines) && to-from+1 > lineLimit {
+		to = from + lineLimit - 1
 		truncated = true
 	}
 	return &fileRead{path: p, lines: lines, from: from, to: to, capped: truncated, hash: fsx.HashBytes(data)}, nil
 }
 
-// Tools returns the read-only tools of the embedded executor. Every file
-// access goes through root, which confines paths to the project and applies
-// the exclusion policy; the tools cannot write, execute or reach the
-// network.
+// Tools returns the read-only tools of the embedded executor using default limits.
 func Tools(root *fsx.Root, log *ReadLog, knowledge KnowledgeReader) []llm.Tool {
+	return ToolsWithOptions(root, log, knowledge, ToolOptions{})
+}
+
+// ToolsWithOptions returns the read-only tools of the embedded executor. Every
+// file access goes through root, which confines paths to the project and applies
+// the exclusion policy; the tools cannot write, execute or reach the network.
+func ToolsWithOptions(root *fsx.Root, log *ReadLog, knowledge KnowledgeReader, opts ToolOptions) []llm.Tool {
+	lineLimit := opts.MaxReadLines
+	if lineLimit <= 0 {
+		lineLimit = maxReadLines
+	}
 	var filesOnce sync.Once
 	var files []string
 	var filesErr error
@@ -670,10 +694,10 @@ func Tools(root *fsx.Root, log *ReadLog, knowledge KnowledgeReader) []llm.Tool {
 		},
 		{
 			Name:        "read_file",
-			Description: "Read a project text file with line numbers. Reads at most 400 lines per call; pass start_line/end_line for other parts.",
+			Description: fmt.Sprintf("Read a project text file with line numbers. Reads at most %d lines per call; pass start_line/end_line for other parts.", lineLimit),
 			Parameters:  `{"type":"object","properties":{"path":{"type":"string"},"start_line":{"type":"integer","minimum":1},"end_line":{"type":"integer","minimum":1}},"required":["path"]}`,
 			Versioned: func(ctx context.Context, raw json.RawMessage, previous string) (string, string, error) {
-				fr, err := prepareRead(root, raw)
+				fr, err := prepareReadWithLimit(root, raw, lineLimit)
 				if err != nil {
 					return "", "", err
 				}
@@ -700,7 +724,7 @@ func Tools(root *fsx.Root, log *ReadLog, knowledge KnowledgeReader) []llm.Tool {
 				return out, fr.hash, nil
 			},
 			ContextAware: func(ctx context.Context, raw json.RawMessage, visible []string) (string, string, error) {
-				fr, err := prepareRead(root, raw)
+				fr, err := prepareReadWithLimit(root, raw, lineLimit)
 				if err != nil {
 					return "", "", err
 				}

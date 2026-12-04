@@ -71,10 +71,22 @@ func TestBuildAgentSpecCodexAndOMP(t *testing.T) {
 	if !ok || ompSpec.OutputFormat != "omp-json" {
 		t.Fatalf("omp spec = %+v, ok=%v", ompSpec, ok)
 	}
-	for _, w := range []string{"--mode", "json", "--model", "local/combo/deepseek-v4.1-flash", "--thinking", "medium"} {
+	for _, w := range []string{"--mode", "json", "--no-session", "--no-tools", "--no-extensions", "--no-lsp", "--no-prewalk", "--model", "local/combo/deepseek-v4.1-flash", "--thinking", "medium"} {
 		if !slices.Contains(ompSpec.Command, w) {
 			t.Errorf("omp command %v missing %q", ompSpec.Command, w)
 		}
+	}
+
+	a := &AgentExecutor{Spec: ompSpec}
+	envMap := map[string]string{}
+	for _, kv := range a.environment() {
+		if k, v, ok := strings.Cut(kv, "="); ok {
+			envMap[k] = v
+		}
+	}
+	if envMap["RWIKI_AGENT"] != "1" || envMap["OPENVIKING_MEMORY_ENABLED"] != "false" || envMap["OPENVIKING_BYPASS_SESSION"] != "1" {
+		t.Errorf("agent environment must isolate OpenViking/RepoWiki markers, got RWIKI_AGENT=%q OPENVIKING_MEMORY_ENABLED=%q OPENVIKING_BYPASS_SESSION=%q",
+			envMap["RWIKI_AGENT"], envMap["OPENVIKING_MEMORY_ENABLED"], envMap["OPENVIKING_BYPASS_SESSION"])
 	}
 }
 

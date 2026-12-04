@@ -2,6 +2,7 @@ package knowledge
 
 import (
 	"fmt"
+	"net"
 	"regexp"
 	"strings"
 	"unicode"
@@ -207,6 +208,13 @@ func Citations(body string) []Citation {
 			if !strings.ContainsAny(p, "/.") || strings.HasSuffix(p, ".") || strings.HasPrefix(p, "..") || isTemplatePath(p) {
 				continue
 			}
+			// Skip IP:port (e.g. 127.0.0.1:8080) and network host:port
+			// (e.g. nacos.internal:8848, api.example.com:443) code spans so
+			// ordinary service endpoints are not misclassified as unresolved
+			// source citations.
+			if isNetworkHostPort(p, cm[2], cm[3]) {
+				continue
+			}
 			c := Citation{Path: p, Line: i + 1, Lines: rangeOf(cm[2], cm[3])}
 			c.Explicit = !c.Lines.IsZero()
 			if !c.Explicit && strings.HasPrefix(p, ".") && !strings.Contains(p, "/") {
@@ -310,6 +318,22 @@ func IsEntryIDLink(target string) bool {
 
 // isTemplatePath reports whether p contains format verbs, placeholder
 // delimiters, or glob wildcards rather than a literal project path.
+func isNetworkHostPort(p, from, to string) bool {
+	if from == "" || to != "" || strings.Contains(p, "/") {
+		return false
+	}
+	if net.ParseIP(p) != nil {
+		return true
+	}
+	lower := strings.ToLower(p)
+	for _, suffix := range []string{".localhost", ".local", ".internal", ".svc", ".cluster", ".com", ".cn", ".net", ".org"} {
+		if strings.HasSuffix(lower, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
 func isTemplatePath(p string) bool {
 	if strings.ContainsAny(p, "*?<>{}$") {
 		return true

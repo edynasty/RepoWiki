@@ -510,3 +510,47 @@ func textColumn(s string, width int) string {
 	}
 	return s + strings.Repeat(" ", width-used)
 }
+
+// cmdProgress prints the lightweight live progressive catalog & generation
+// snapshot without scanning the repository.
+func cmdProgress(ctx context.Context, env *Env, args []string) error {
+	f := newFlags("progress", 0, 0)
+	if _, err := f.Parse(args); err != nil {
+		return err
+	}
+	st, err := openRunHistory(ctx, env)
+	if err != nil {
+		return err
+	}
+	snap, err := st.ReadProgress()
+	if err != nil {
+		return err
+	}
+	if env.JSON {
+		out := map[string]any{"progress": snap}
+		if cat, catErr := st.ReadCatalog(); catErr == nil && cat != nil && len(cat.Nodes) > 0 {
+			catalogOrder := make(map[string]int, len(cat.Nodes))
+			for i, n := range cat.Nodes {
+				if n.ID == "" {
+					continue
+				}
+				ord := n.Order
+				if ord <= 0 {
+					ord = i + 1
+				}
+				catalogOrder[n.ID] = ord
+			}
+			if len(catalogOrder) > 0 {
+				out["catalog_order"] = catalogOrder
+			}
+		}
+		return outputResult(env, out)
+	}
+	if snap == nil {
+		_, err := io.WriteString(env.Stdout, "No generation progress recorded yet.\n")
+		return observerOutputError(env, err)
+	}
+	_, err = fmt.Fprintf(env.Stdout, "run=%s stage=%s active=%v done=%d/%d (%.1f%%) running=%d failed=%d\n",
+		snap.RunID, snap.Stage, snap.Active, snap.Completed, snap.Total, snap.Percent, snap.Running, snap.Failed)
+	return observerOutputError(env, err)
+}

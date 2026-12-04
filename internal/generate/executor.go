@@ -68,6 +68,13 @@ type ObserverAware interface {
 	SetObserver(bus *observe.Bus)
 }
 
+// TextCompleter runs a single lightweight non-entry completion (e.g. for
+// progressive multi-level Wiki catalog planning) reusing the executor's
+// model/provider and prompt caching.
+type TextCompleter interface {
+	CompleteText(ctx context.Context, systemPrompt, userPrompt, cacheKey string) (string, error)
+}
+
 // ErrExecutor wraps executor failures (exit code 7 in the CLI).
 var ErrExecutor = errors.New("executor failed")
 
@@ -82,6 +89,7 @@ type ModelExecutor struct {
 	Root          *fsx.Root
 	Knowledge     KnowledgeReader
 	Language      string
+	MaxReadLines  int
 	Loop          llm.LoopOptions
 	meter         *llm.Meter
 }
@@ -124,14 +132,23 @@ func NewModelExecutorFromProfile(profileName string, prof userconfig.ExecutorPro
 		return nil, err
 	}
 	client := llm.NewClient(config, meter)
+	loopOpts := llm.LoopOptions{
+		MaxSteps:      orDefault(prof.MaxSteps, 12),
+		ContextTokens: contextTokens,
+	}
+	if prof.MaxToolBytes > 0 {
+		loopOpts.MaxToolOutput = prof.MaxToolBytes
+		loopOpts.MaxTurnToolOutput = prof.MaxToolBytes * 2
+	}
 	return &ModelExecutor{
-		ProfileName: profileName,
-		Client:      client,
-		Root:        root,
-		Knowledge:   kr,
-		Language:    language,
-		meter:       meter,
-		Loop:        llm.LoopOptions{MaxSteps: orDefault(prof.MaxSteps, 12), ContextTokens: contextTokens},
+		ProfileName:  profileName,
+		Client:       client,
+		Root:         root,
+		Knowledge:    kr,
+		Language:     language,
+		MaxReadLines: prof.MaxReadLines,
+		meter:        meter,
+		Loop:         loopOpts,
 	}, nil
 }
 
@@ -177,13 +194,32 @@ func (m *ModelExecutor) SetObserver(bus *observe.Bus) {
 	}
 }
 
+// CompleteText implements TextCompleter for lightweight single-turn structured
+// planning calls without tool invocation.
+func (m *ModelExecutor) CompleteText(ctx context.Context, systemPrompt, userPrompt, cacheKey string) (string, error) {
+	if m == nil || m.Client == nil {
+		return "", errors.New("model executor not configured")
+	}
+	resp, err := m.Client.Complete(ctx, llm.Request{
+		Messages: []llm.Message{
+			llm.StaticMessage("system", systemPrompt),
+			llm.StaticMessage("user", userPrompt),
+		},
+		PromptCacheKey: cacheKey,
+	})
+	if err != nil {
+		return "", err
+	}
+	return resp.Message.Content, nil
+}
+
 // Begin implements Executor.
 func (m *ModelExecutor) Begin(req *Request, log *ReadLog) Session {
 	return &modelSession{
 		m:       m,
 		req:     req,
 		log:     log,
-		tools:   Tools(m.Root, log, m.Knowledge),
+		tools:   ToolsWithOptions(m.Root, log, m.Knowledge, ToolOptions{MaxReadLines: m.MaxReadLines}),
 		tracker: llm.NewPrefixTracker(),
 	}
 }
@@ -256,7 +292,7 @@ var Presets = map[string]userconfig.Agent{
 	"claude":   {Command: []string{"claude", "-p", "--permission-mode", "plan", "--output-format", "text"}},
 	"opencode": {Command: []string{"opencode", "run", "--agent", "plan", "--pure", "--dir", "{dir}", "{prompt}"}},
 	"omp": {
-		Command:      []string{"omp", "-p", "--mode", "json", "--no-session", "--no-tools", "--no-rules", "--no-skills", "--no-context-files", "--tools", "read,grep,glob", "--cwd", "{dir}", "{prompt}"},
+		Command:      []string{"omp", "-p", "--mode", "json", "--no-session", "--no-tools", "--no-extensions", "--no-lsp", "--no-prewalk", "--no-rules", "--no-skills", "--no-context-files", "--tools", "read,grep,glob", "--cwd", "{dir}", "{prompt}"},
 		OutputFormat: "omp-json",
 	},
 	"agy":    {Command: []string{"agy", "--mode", "plan", "--output-format", "text", "--disable-slash-commands", "-p", "{prompt}"}},
@@ -421,6 +457,9 @@ type AgentExecutor struct {
 	Dir                      string
 	PriceRoute               string
 	Subscription             bool
+	ContextTokens            int
+	MaxReadLines             int
+	MaxToolBytes             int
 	// Fingerprint identifies the work tree, taken before and after the agent
 	// runs (read-only enforcement). The run's own publications meanwhile
 	// (writes) are not changes.
@@ -509,15 +548,82 @@ type agentSession struct {
 	draft string
 }
 
+func (a *AgentExecutor) supportsSystemPromptFile() bool {
+	if a.Spec.OutputFormat != "omp-json" || len(a.Spec.Command) == 0 {
+		return false
+	}
+	if filepath.Base(a.Spec.Command[0]) != "omp" {
+		return false
+	}
+	for _, arg := range a.Spec.Command {
+		if arg == "--append-system-prompt" || strings.HasPrefix(arg, "--append-system-prompt=") ||
+			arg == "--system-prompt" || strings.HasPrefix(arg, "--system-prompt=") {
+			return false
+		}
+	}
+	return true
+}
+
+func hasCommandFlag(cmd []string, flags ...string) bool {
+	for _, arg := range cmd {
+		for _, fl := range flags {
+			if arg == fl || strings.HasPrefix(arg, fl+"=") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// buildOmpOverlayYAML renders a minimal omp config overlay that caps per-read
+// line counts and (when configured) compaction thresholds so each turn injects
+// less uncached input and keeps prompt-cache hit rates high.
+func (a *AgentExecutor) buildOmpOverlayYAML() string {
+	readLines := a.MaxReadLines
+	if readLines <= 0 {
+		readLines = 150
+	}
+	var b strings.Builder
+	b.WriteString("readLineNumbers: true\n")
+	b.WriteString("read:\n")
+	fmt.Fprintf(&b, "  defaultLimit: %d\n", readLines)
+	b.WriteString("  summarize:\n")
+	b.WriteString("    enabled: false\n")
+	b.WriteString("compaction:\n")
+	b.WriteString("  enabled: true\n")
+	b.WriteString("  supersedeReads: true\n")
+	b.WriteString("  dropUseless: true\n")
+	if a.ContextTokens > 0 {
+		threshold := max(8192, a.ContextTokens*80/100)
+		keepRecent := min(max(4096, a.ContextTokens*50/100), 60000)
+		retained := min(max(8192, a.ContextTokens*60/100), 64000)
+		fmt.Fprintf(&b, "  thresholdTokens: %d\n", threshold)
+		fmt.Fprintf(&b, "  keepRecentTokens: %d\n", keepRecent)
+		fmt.Fprintf(&b, "  v2RetainedMessageBudget: %d\n", retained)
+	}
+	return b.String()
+}
+
 func (s *agentSession) Draft(ctx context.Context) (string, error) {
-	out, err := s.a.invoke(ctx, AgentPrompt(s.req), s.req.Writes)
+	if s.a.supportsSystemPromptFile() {
+		out, err := s.a.invokeWithPrefix(ctx, AgentStaticPrefix(s.req), TaskPrompt(s.req), s.req.Writes)
+		s.draft = out
+		return out, err
+	}
+	out, err := s.a.invokeWithPrefix(ctx, "", AgentPrompt(s.req), s.req.Writes)
 	s.draft = out
 	return out, err
 }
 
 func (s *agentSession) Repair(ctx context.Context, issues string) (string, error) {
+	if s.a.supportsSystemPromptFile() {
+		prompt := TaskPrompt(s.req) + "\n\nYour previous reply was:\n" + s.draft + "\n\n" + RepairPrompt(issues)
+		out, err := s.a.invokeWithPrefix(ctx, AgentStaticPrefix(s.req), prompt, s.req.Writes)
+		s.draft = out
+		return out, err
+	}
 	prompt := AgentPrompt(s.req) + "\n\nYour previous reply was:\n" + s.draft + "\n\n" + RepairPrompt(issues)
-	out, err := s.a.invoke(ctx, prompt, s.req.Writes)
+	out, err := s.a.invokeWithPrefix(ctx, "", prompt, s.req.Writes)
 	s.draft = out
 	return out, err
 }
@@ -537,6 +643,48 @@ func (e *agentFailure) Error() string { return e.message }
 func (e *agentFailure) Unwrap() error { return ErrExecutor }
 
 func (a *AgentExecutor) invoke(ctx context.Context, prompt string, writes *RunWrites) (string, error) {
+	return a.invokeWithOptions(ctx, agentInvokeOpts{prompt: prompt, writes: writes})
+}
+
+func (a *AgentExecutor) invokeWithPrefix(ctx context.Context, systemPrefix, prompt string, writes *RunWrites) (string, error) {
+	return a.invokeWithOptions(ctx, agentInvokeOpts{
+		systemPrefix: systemPrefix,
+		prompt:       prompt,
+		writes:       writes,
+	})
+}
+
+// CompleteText implements TextCompleter for fast single-turn structured JSON
+// planning calls (disabling tools/LSP/MCP when supported by the CLI).
+func (a *AgentExecutor) CompleteText(ctx context.Context, systemPrompt, userPrompt, _ string) (string, error) {
+	if a.supportsSystemPromptFile() {
+		return a.invokeWithOptions(ctx, agentInvokeOpts{
+			systemPrefix: systemPrompt,
+			prompt:       userPrompt,
+			noTools:      true,
+		})
+	}
+	combined := userPrompt
+	if strings.TrimSpace(systemPrompt) != "" {
+		combined = systemPrompt + "\n\n" + userPrompt
+	}
+	return a.invokeWithOptions(ctx, agentInvokeOpts{
+		prompt:  combined,
+		noTools: true,
+	})
+}
+
+type agentInvokeOpts struct {
+	systemPrefix string
+	prompt       string
+	writes       *RunWrites
+	noTools      bool
+}
+
+func (a *AgentExecutor) invokeWithOptions(ctx context.Context, opts agentInvokeOpts) (string, error) {
+	systemPrefix := opts.systemPrefix
+	prompt := opts.prompt
+	writes := opts.writes
 	usesPrompt := false
 	for _, arg := range a.Spec.Command {
 		if strings.Contains(arg, "{prompt}") {
@@ -550,7 +698,7 @@ func (a *AgentExecutor) invoke(ctx context.Context, prompt string, writes *RunWr
 	// task instead of looking unchanged. Take it before the request is counted
 	// so a failure here does not show up as a model request.
 	before := ""
-	if a.Fingerprint != nil {
+	if a.Fingerprint != nil && !opts.noTools {
 		var err error
 		if before, err = a.Fingerprint(ctx, writes); err != nil {
 			return "", &agentFailure{"agent_fingerprint_before", "cannot verify the work tree before the run"}
@@ -562,19 +710,95 @@ func (a *AgentExecutor) invoke(ctx context.Context, prompt string, writes *RunWr
 	}
 	defer os.RemoveAll(tmp)
 	outFile := filepath.Join(tmp, "reply.md")
+	prefixFile := ""
+	if systemPrefix != "" && a.supportsSystemPromptFile() {
+		prefixFile = filepath.Join(tmp, "system-prefix.md")
+		if err := os.WriteFile(prefixFile, []byte(systemPrefix), 0600); err != nil {
+			return "", &agentFailure{"agent_temp_dir", "cannot write the agent system prefix file"}
+		}
+	}
+	extraFlags := []string{}
+	if a.supportsSystemPromptFile() {
+		appendFlagIfMissing := func(flag string) {
+			if !hasCommandFlag(a.Spec.Command, flag) {
+				extraFlags = append(extraFlags, flag)
+			}
+		}
+		if opts.noTools {
+			for _, fl := range []string{
+				"--no-tools",
+				"--no-extensions",
+				"--no-skills",
+				"--no-rules",
+				"--no-context-files",
+				"--no-lsp",
+				"--no-prewalk",
+			} {
+				appendFlagIfMissing(fl)
+			}
+			if !hasCommandFlag(a.Spec.Command, "--thinking") {
+				extraFlags = append(extraFlags, "--thinking=off")
+			}
+		} else {
+			if !hasCommandFlag(a.Spec.Command, "--tools", "--no-tools") {
+				extraFlags = append(extraFlags,
+					"--no-tools",
+					"--tools", "read,grep,glob",
+				)
+			}
+			for _, fl := range []string{
+				"--no-extensions",
+				"--no-skills",
+				"--no-rules",
+				"--no-context-files",
+				"--no-lsp",
+				"--no-prewalk",
+			} {
+				appendFlagIfMissing(fl)
+			}
+			if overlayYAML := a.buildOmpOverlayYAML(); overlayYAML != "" {
+				overlayFile := filepath.Join(tmp, "omp-overlay.yml")
+				if err := os.WriteFile(overlayFile, []byte(overlayYAML), 0600); err == nil {
+					extraFlags = append(extraFlags, "--config", overlayFile)
+				}
+			}
+		}
+	}
+	if prefixFile != "" {
+		extraFlags = append(extraFlags, "--append-system-prompt", prefixFile)
+	}
 	usesOut := false
-	args := make([]string, 0, len(a.Spec.Command))
+	injectedExtras := false
+	args := make([]string, 0, len(a.Spec.Command)+len(extraFlags))
 	for _, arg := range a.Spec.Command {
 		if strings.Contains(arg, "{out}") {
 			usesOut = true
+		}
+		if len(extraFlags) > 0 && !injectedExtras && arg == "{prompt}" {
+			args = append(args, extraFlags...)
+			injectedExtras = true
 		}
 		arg = strings.ReplaceAll(arg, "{dir}", a.Dir)
 		arg = strings.ReplaceAll(arg, "{out}", outFile)
 		arg = strings.ReplaceAll(arg, "{prompt}", prompt)
 		args = append(args, arg)
 	}
-	timeout := time.Duration(orDefault(a.Spec.TimeoutSeconds, 1800)) * time.Second
-	cctx, cancel := context.WithTimeout(ctx, timeout)
+	if len(extraFlags) > 0 && !injectedExtras {
+		args = append(args, extraFlags...)
+	}
+	var (
+		timeout time.Duration
+		cctx    context.Context
+		cancel  context.CancelFunc
+	)
+	if a.Spec.TimeoutSeconds > 0 {
+		timeout = time.Duration(a.Spec.TimeoutSeconds) * time.Second
+		cctx, cancel = context.WithTimeout(ctx, timeout)
+	} else {
+		// Default (0 / unset): no per-task timeout so long agent runs are never
+		// killed mid-flight; callers can always pause/cancel via ctx.
+		cctx, cancel = context.WithCancel(ctx)
+	}
 	defer cancel()
 	cmd := exec.CommandContext(cctx, args[0], args[1:]...)
 	cmd.Dir = a.Dir
@@ -692,7 +916,7 @@ func (a *AgentExecutor) invoke(ctx context.Context, prompt string, writes *RunWr
 		return fail("agent_start", "cannot start the agent process")
 	}
 
-	if a.Fingerprint != nil {
+	if a.Fingerprint != nil && !opts.noTools {
 		// Verify the work tree even after timeout or cancellation using a fresh
 		// short-lived context so a cancelled parent context does not hide a
 		// dirty work tree or swallow context.Canceled.
@@ -706,7 +930,7 @@ func (a *AgentExecutor) invoke(ctx context.Context, prompt string, writes *RunWr
 			return fail("agent_tree_modified", "agent modified the work tree during a read-only task; review changes with git status")
 		}
 	}
-	if cctx.Err() == context.DeadlineExceeded {
+	if timeout > 0 && cctx.Err() == context.DeadlineExceeded {
 		return fail("agent_timeout", fmt.Sprintf("agent timed out after %s", timeout))
 	}
 	if ctx.Err() != nil {
@@ -766,13 +990,33 @@ func (a *AgentExecutor) environment() []string {
 			strip[k] = true
 		}
 	}
+	// Isolate headless RepoWiki agent invocations from external memory plugins
+	// (such as OpenViking) that would inject dynamic context, bust prompt caches,
+	// or commit ephemeral wiki-generation turns; explicit Spec.Env overrides win.
+	defaultIsolate := [][2]string{
+		{"RWIKI_AGENT", "1"},
+		{"OPENVIKING_MEMORY_ENABLED", "false"},
+		{"OPENVIKING_BYPASS_SESSION", "1"},
+	}
+	managed := make(map[string]bool, len(defaultIsolate)+len(a.Spec.Env))
+	for _, kv := range defaultIsolate {
+		managed[kv[0]] = true
+	}
+	for k := range a.Spec.Env {
+		managed[k] = true
+	}
 	env := make([]string, 0, 64)
 	for _, kv := range os.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
-		if strings.HasPrefix(name, "RWIKI_LLM_") || strings.HasPrefix(name, "REPOWIKI_LLM_") || strip[name] {
+		if strings.HasPrefix(name, "RWIKI_LLM_") || strings.HasPrefix(name, "REPOWIKI_LLM_") || strip[name] || managed[name] {
 			continue
 		}
 		env = append(env, kv)
+	}
+	for _, kv := range defaultIsolate {
+		if _, overridden := a.Spec.Env[kv[0]]; !overridden {
+			env = append(env, kv[0]+"="+kv[1])
+		}
 	}
 	for k, v := range a.Spec.Env {
 		env = append(env, k+"="+v)
