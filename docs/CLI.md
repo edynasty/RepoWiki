@@ -463,7 +463,7 @@ Flags (both): `--executor <profile|codex|agent:<name>|model>`,
 4. Global default profile / legacy `model:` block.
 5. Built-in recommended default (only for unconfigured `codex` shorthand) or Agent CLI native default (`codex-native` / `agent:<preset>`).
 
-Unsupported overrides (such as `--reasoning-effort` on `claude`/`opencode`, `--model`/`--reasoning-effort` on `agy`/`cursor` or custom `command:` profiles, or values starting with `-`) fail explicitly with exit 2 rather than being silently ignored.
+Unsupported overrides (such as `--reasoning-effort` on `claude`/`opencode`, `profile` on `agy`, `--model`/`--reasoning-effort` on `cursor` or custom `command:` profiles, or values starting with `-`) fail explicitly with exit 2 rather than being silently ignored.
 
 ```json
 {"run": "20261202T060309Z-2b742a", "operation": "update",

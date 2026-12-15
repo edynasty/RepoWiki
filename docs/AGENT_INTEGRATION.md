@@ -118,8 +118,8 @@ Notes on Codex CLI and structured JSONL usage parsing
   present, and accumulates `message.usage` (`input + cacheRead`, `cacheRead`,
   `output`) as post-hoc `observed` usage.
 - Unsupported `--model`, `--reasoning-effort`, or `profile` overrides (such as
-  `--reasoning-effort` on `claude`/`opencode`, or either flag on
-  `agy`/`cursor`/custom `command:`) fail loudly via `BuildAgentSpecE` (exit 2)
+  `--reasoning-effort` on `claude`/`opencode`, `profile` on `agy`, or model/effort
+  flags on `cursor`/custom `command:`) fail loudly via `BuildAgentSpecE` (exit 2)
   rather than being silently ignored. `RWIKI_LLM_*` environment variables apply
   strictly to `type: api` profiles and never override `type: agent` CLIs.
 - `{dir}` is the project root; the subprocess also runs with that working

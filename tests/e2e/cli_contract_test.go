@@ -626,8 +626,18 @@ printf '{"type":"turn.completed","usage":{"input_tokens":300,"cached_input_token
 		t.Fatalf("wire request received model=%q effort=%q, want cli-override-model/medium", gotModel, gotEffort)
 	}
 
+	// 2b. Antigravity (agy) accepts --model and --reasoning-effort on dry-run.
+	var agyDry struct {
+		DryRun    bool   `json:"dryRun"`
+		Operation string `json:"operation"`
+	}
+	x.json(dir, &agyDry, "generate", "--dry-run", "--executor", "agent:agy", "--model", "gemini-4-carbon", "--reasoning-effort", "low")
+	if !agyDry.DryRun || agyDry.Operation != "generate" {
+		t.Fatalf("agy dry-run with model+effort = %+v", agyDry)
+	}
+
 	// 3. Unsupported overrides must fail loudly (exit 2) — never silently ignored!
-	jsonError(t, x, dir, 2, "usage", "--json", "generate", "--dry-run", "--executor", "agent:agy", "--model", "gpt-6-luna")
+	jsonError(t, x, dir, 2, "usage", "--json", "generate", "--dry-run", "--executor", "agent:cursor", "--model", "gpt-6-luna")
 	jsonError(t, x, dir, 2, "usage", "--json", "generate", "--dry-run", "--executor", "agent:claude", "--reasoning-effort", "high")
 	jsonError(t, x, dir, 2, "usage", "--json", "generate", "--dry-run", "--executor", "custom-cli", "--model", "gpt-6-luna")
 	jsonError(t, x, dir, 2, "usage", "--json", "generate", "--dry-run", "--executor", "nonexistent")

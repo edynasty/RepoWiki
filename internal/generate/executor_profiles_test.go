@@ -294,12 +294,44 @@ func TestBuildAgentSpecCapabilitiesAndNoSilentIgnore(t *testing.T) {
 		}
 	}
 
+	// 2b. Antigravity (agy) supports --model and --effort placed cleanly before "-p", "{prompt}".
+	agyNative, err := BuildAgentSpecE(nil, userconfig.ExecutorProfile{
+		Type:   userconfig.ExecutorAgent,
+		Preset: "agy",
+	})
+	if err != nil {
+		t.Fatalf("BuildAgentSpecE(agy native): %v", err)
+	}
+	for _, forbidden := range []string{"--model", "--effort"} {
+		if slices.Contains(agyNative.Command, forbidden) {
+			t.Errorf("native agy command must not inject %q: %v", forbidden, agyNative.Command)
+		}
+	}
+	agySpec, err := BuildAgentSpecE(nil, userconfig.ExecutorProfile{
+		Type:            userconfig.ExecutorAgent,
+		Preset:          "agy",
+		Model:           "gemini-4-carbon",
+		ReasoningEffort: "low",
+	})
+	if err != nil {
+		t.Fatalf("BuildAgentSpecE(agy model+effort): %v", err)
+	}
+	for _, want := range []string{"--model", "gemini-4-carbon", "--effort", "low", "-p", "{prompt}"} {
+		if !slices.Contains(agySpec.Command, want) {
+			t.Errorf("agy spec %v missing %q", agySpec.Command, want)
+		}
+	}
+	if len(agySpec.Command) < 2 || agySpec.Command[len(agySpec.Command)-2] != "-p" || agySpec.Command[len(agySpec.Command)-1] != "{prompt}" {
+		t.Errorf("agy spec %v must keep trailing -p {prompt}", agySpec.Command)
+	}
+
 	// 3. Unsupported overrides must fail loudly — never silently ignored.
 	badCases := []struct {
 		name string
 		prof userconfig.ExecutorProfile
 	}{
-		{"agy-model", userconfig.ExecutorProfile{Type: userconfig.ExecutorAgent, Preset: "agy", Model: "gpt-6-luna"}},
+		{"agy-profile", userconfig.ExecutorProfile{Type: userconfig.ExecutorAgent, Preset: "agy", Profile: "work"}},
+		{"cursor-model", userconfig.ExecutorProfile{Type: userconfig.ExecutorAgent, Preset: "cursor", Model: "gpt-6-luna"}},
 		{"cursor-effort", userconfig.ExecutorProfile{Type: userconfig.ExecutorAgent, Preset: "cursor", ReasoningEffort: "low"}},
 		{"claude-effort", userconfig.ExecutorProfile{Type: userconfig.ExecutorAgent, Preset: "claude", ReasoningEffort: "medium"}},
 		{"opencode-effort", userconfig.ExecutorProfile{Type: userconfig.ExecutorAgent, Preset: "opencode", ReasoningEffort: "high"}},

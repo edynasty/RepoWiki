@@ -282,8 +282,9 @@ func (s *modelSession) run(ctx context.Context, o llm.LoopOptions) (string, erro
 // checks afterwards that the work tree did not change.
 //
 // Flags were verified against installed binaries on 2026-12-02 (codex-cli
-// 0.172.0, omp/19.4.1, opencode 1.18.32, agy 1.5.21). claude and cursor are
-// not installed here, so their presets carry minimal documented flags.
+// 0.172.0, omp/19.4.1, opencode 1.18.32) and 2026-12-15 (agy 1.5.31). claude
+// and cursor are not installed here, so their presets carry minimal documented
+// flags.
 var Presets = map[string]userconfig.Agent{
 	"codex": {
 		Command:      []string{"codex", "exec", "--sandbox", "read-only", "--ephemeral", "--skip-git-repo-check", "--ignore-rules", "--color", "never", "--json", "-C", "{dir}", "-o", "{out}", "-"},
@@ -422,8 +423,28 @@ func BuildAgentSpecE(cfg *userconfig.Config, prof userconfig.ExecutorProfile) (u
 		if model != "" && len(cmd) > 0 && cmd[len(cmd)-1] == "{prompt}" {
 			cmd = append(append(cmd[:len(cmd)-1:len(cmd)-1], "--model", model), "{prompt}")
 		}
+	case "agy":
+		if cliProfile != "" {
+			return userconfig.Agent{}, fmt.Errorf("agent preset %q does not support cli profile", prof.Preset)
+		}
+		if model != "" {
+			extra = append(extra, "--model", model)
+		}
+		if effort != "" {
+			extra = append(extra, "--effort", effort)
+		}
+		// Insert before trailing "-p", "{prompt}".
+		if len(extra) > 0 {
+			if len(cmd) >= 2 && cmd[len(cmd)-2] == "-p" && cmd[len(cmd)-1] == "{prompt}" {
+				cmd = append(append(cmd[:len(cmd)-2:len(cmd)-2], extra...), "-p", "{prompt}")
+			} else if len(cmd) > 0 && cmd[len(cmd)-1] == "{prompt}" {
+				cmd = append(append(cmd[:len(cmd)-1:len(cmd)-1], extra...), "{prompt}")
+			} else {
+				cmd = append(cmd, extra...)
+			}
+		}
 	default:
-		// Presets without verified model/effort flags (e.g. agy, cursor) must
+		// Presets without verified model/effort flags (e.g. cursor) must
 		// fail loudly rather than silently ignoring user overrides.
 		if model != "" {
 			return userconfig.Agent{}, fmt.Errorf("agent preset %q does not support --model override", prof.Preset)
