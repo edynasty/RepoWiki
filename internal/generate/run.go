@@ -221,7 +221,7 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 				commitShort = h
 			}
 		}
-		branchName = strings.TrimSpace(eng.P.Git.Branch(ctx))
+		branchName = strings.TrimSpace(eng.P.EffectiveBranch(ctx))
 	}
 	var reqModel, reqEffort, profSource, proto string
 	if mp, ok := o.Executor.(MetaProvider); ok {
@@ -293,7 +293,7 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 		if cat == nil && (o.Operation != "update" || o.Actions[plan.ActionCreate]) {
 			if completer, ok := o.Executor.(TextCompleter); ok {
 				if projectFiles, fErr := eng.ProjectFiles(ctx); fErr == nil && len(projectFiles) > 0 {
-					cacheKey := buildPromptCacheKey(eng.P.Root, eng.P.Name(), eng.P.Config.Language, rep.Executor, "catalog", o.CustomPrompt)
+					cacheKey := buildPromptCacheKey(eng.P.PromptCacheRoot(), eng.P.Name(), eng.P.Config.Language, rep.Executor, "catalog", o.CustomPrompt)
 					plannedCat, cErr := PlanProgressiveCatalog(
 						ctx,
 						eng,
@@ -550,7 +550,7 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 		obsStore:       obsStore,
 		prog:           progSnap,
 	}
-	r.promptCacheKey = buildPromptCacheKey(eng.P.Root, eng.P.Name(), eng.P.Config.Language, rep.Executor, r.projectContext, o.CustomPrompt)
+	r.promptCacheKey = buildPromptCacheKey(eng.P.PromptCacheRoot(), eng.P.Name(), eng.P.Config.Language, rep.Executor, r.projectContext, o.CustomPrompt)
 	if oa, ok := o.Executor.(ObserverAware); ok {
 		oa.SetObserver(bus)
 		defer oa.SetObserver(nil)
@@ -1446,7 +1446,7 @@ func WorkTreeFingerprint(eng *engine.Engine) func(ctx context.Context, writes *R
 					return "", err
 				}
 			}
-			if err := hashInternalState(h, eng.P.Dir(), writes); err != nil {
+			if err := hashProjectInternalState(h, eng.P.Dir(), eng.P.StoreDir(), writes); err != nil {
 				return "", err
 			}
 			if err := hashGitMetadata(ctx, h, g); err != nil {
@@ -1470,7 +1470,7 @@ func WorkTreeFingerprint(eng *engine.Engine) func(ctx context.Context, writes *R
 				return "", err
 			}
 		}
-		if err := hashInternalState(h, eng.P.Dir(), writes); err != nil {
+		if err := hashProjectInternalState(h, eng.P.Dir(), eng.P.StoreDir(), writes); err != nil {
 			return "", err
 		}
 		return hex.EncodeToString(h.Sum(nil)), nil
@@ -1530,6 +1530,20 @@ func hashTreePath(h hash.Hash, top, rel string) error {
 	}
 	fmt.Fprintf(h, "mode %v %s", info.Mode(), hashRawBytes(data))
 	return nil
+}
+
+// hashProjectInternalState covers both the worktree's own .rwiki directory and,
+// when running from a detached worktree backed by the main repo's store, the
+// canonical store directory (where RunWrites tracks sibling publications).
+func hashProjectInternalState(h hash.Hash, dir, storeDir string, writes *RunWrites) error {
+	if storeDir == "" || filepath.Clean(storeDir) == filepath.Clean(dir) {
+		return hashInternalState(h, dir, writes)
+	}
+	if err := hashInternalState(h, dir, nil); err != nil {
+		return err
+	}
+	h.Write([]byte("\nstore:"))
+	return hashInternalState(h, storeDir, writes)
 }
 
 // hashInternalState covers .rwiki except the store's transient .txn state.

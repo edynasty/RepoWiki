@@ -37,10 +37,53 @@ type Project struct {
 	Initialized bool
 	// Home is the RepoWiki home (per-user state).
 	Home string
+	// StateDirOverride, when set, pins StateDir() to a canonical project's
+	// state directory (used when running against an isolated git worktree).
+	StateDirOverride string
+	// StoreDirOverride, when set, pins StoreDir() to a canonical project's
+	// .rwiki directory so knowledge reads and publishes target the real repo.
+	StoreDirOverride string
+	// CacheKeyRoot, when set, provides the stable project root identity for
+	// prompt cache keys when Root points to a temporary detached worktree.
+	CacheKeyRoot string
+	// BranchOverride, when set, provides the logical branch name for detached
+	// worktrees where git symbolic-ref HEAD is empty.
+	BranchOverride string
 }
 
 // Dir returns <root>/.rwiki.
 func (p *Project) Dir() string { return filepath.Join(p.Root, DirName) }
+
+// StoreDir returns the .rwiki directory that holds knowledge entries for this
+// project (usually Dir(), or StoreDirOverride when running from a detached
+// worktree).
+func (p *Project) StoreDir() string {
+	if p.StoreDirOverride != "" {
+		return p.StoreDirOverride
+	}
+	return p.Dir()
+}
+
+// PromptCacheRoot returns the canonical project root path used to derive
+// prompt cache keys.
+func (p *Project) PromptCacheRoot() string {
+	if p.CacheKeyRoot != "" {
+		return p.CacheKeyRoot
+	}
+	return p.Root
+}
+
+// EffectiveBranch returns the branch name for display/metadata, honoring
+// BranchOverride for detached worktrees.
+func (p *Project) EffectiveBranch(ctx context.Context) string {
+	if p.BranchOverride != "" {
+		return p.BranchOverride
+	}
+	if p.Git != nil {
+		return p.Git.Branch(ctx)
+	}
+	return ""
+}
 
 // KnowledgeDir returns the directory holding entry files.
 func (p *Project) KnowledgeDir() string { return filepath.Join(p.Dir(), "knowledge") }
@@ -60,6 +103,9 @@ func (p *Project) Name() string {
 // by the absolute root path: a moved checkout gets a fresh (rebuildable)
 // state, never another checkout's.
 func (p *Project) StateDir() string {
+	if p.StateDirOverride != "" {
+		return p.StateDirOverride
+	}
 	sum := sha256.Sum256([]byte(p.Root))
 	return filepath.Join(p.Home, "worktrees", sanitize(filepath.Base(p.Root))+"-"+hex.EncodeToString(sum[:6]))
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/edynasty/RepoWiki/internal/hooks"
 	"github.com/edynasty/RepoWiki/internal/plan"
 	"github.com/edynasty/RepoWiki/internal/project"
+	"github.com/edynasty/RepoWiki/internal/userconfig"
 )
 
 // Environment variables of the hook machinery.
@@ -506,13 +507,17 @@ func autoUpdate(ctx context.Context, env *Env, roots []string) error {
 			lock.Unlock()
 		}
 	}()
+	// Clean up any detached auto-update worktrees left over from a killed run
+	// now that we hold the exclusive auto.lock for this project.
+	p.Git.PruneDetachedWorktrees(ctx, filepath.Join(p.StateDir(), "auto-worktrees"))
+
 	delay := defaultAutoDelay
 	if d, err := time.ParseDuration(os.Getenv(envAutoDelay)); err == nil {
 		delay = d
 	}
 	var lastSeen int64
 	ok = true
-	for round := 0; round < 5 && ok; round++ {
+	for round := 0; round < 5; round++ {
 		if err := sleepCtx(ctx, delay); err != nil {
 			break
 		}
@@ -535,7 +540,11 @@ func autoUpdate(ctx context.Context, env *Env, roots []string) error {
 		}
 		fmt.Fprintf(env.Stdout, "auto update: ok=%v published=%d failed=%d stopped=%q error=%q\n", res.OK, res.Published, res.Failed, res.Stopped, res.Error)
 		ok = res.OK
-		if j.LastSeq() == lastSeen {
+		// Stop when no newer git events arrived or when setup/executor failed
+		// fatally (e.g. invalid config or missing binary). If a task-level
+		// failure occurred while a newer event arrived, continue to handle the
+		// newer commit in the next coalesced round (capped at 5 rounds).
+		if res.Error != "" || j.LastSeq() == lastSeen {
 			break
 		}
 	}
@@ -574,46 +583,21 @@ func runAutoOnce(ctx context.Context, env *Env, root string, seq int64, triggerE
 	}
 	res.Executor = cfg.EffectiveDefault()
 	for wait := 0; ; wait++ {
-		eng, err := engine.Open(ctx, root)
-		if err != nil {
-			return fail(err)
+		rep, snapHead, snapBranch, err := runAutoAttempt(ctx, root, cfg, cfgPath)
+		if res.Head == "" && snapHead != "" {
+			res.Head = snapHead
 		}
-		if res.Head == "" {
-			res.Head = headOf(ctx, eng)
+		if res.Branch == "" && snapBranch != "" {
+			res.Branch = snapBranch
 		}
-		if res.Branch == "" && eng.P.Git != nil {
-			res.Branch = eng.P.Git.Branch(ctx)
-		}
-		exec, err := buildExecutor(eng, cfg, cfgPath, runFlags{})
-		if err != nil {
-			eng.Close()
-			return fail(err)
-		}
-		opts := generate.Options{
-			Executor:       exec,
-			Operation:      "auto-update",
-			Concurrency:    cfg.Concurrency,
-			Actions:        map[string]bool{plan.ActionRefresh: true, plan.ActionExtend: true},
-			PriceOverrides: cfg.Pricing,
-		}
-		switch e := exec.(type) {
-		case *generate.ModelExecutor:
-			opts.PriceRoute = e.Client.PriceRoute()
-		case *generate.AgentExecutor:
-			opts.PriceRoute = e.PriceRoute
-			opts.Subscription = e.Subscription
-		}
-		rep, err := generate.Run(ctx, eng, opts)
 		if errors.Is(err, generate.ErrRunActive) && wait < 40 {
 			// A manual run is in progress; wait for it rather than skip.
-			eng.Close()
 			if sleepCtx(ctx, 15*time.Second) != nil {
 				return fail(err)
 			}
 			continue
 		}
 		if err != nil {
-			eng.Close()
 			return fail(err)
 		}
 		res.Run, res.Published, res.Failed, res.Stopped = rep.Run, rep.Published, rep.Failed+rep.Rejected, rep.Stopped
@@ -638,14 +622,105 @@ func runAutoOnce(ctx context.Context, env *Env, root string, seq int64, triggerE
 		}
 		res.OK = rep.Failed == 0 && rep.Rejected == 0 && rep.Stopped == ""
 		if res.OK {
-			if err := j.MarkUpdated(seq, headOf(ctx, eng), "auto"); err != nil {
+			markHead := snapHead
+			if markHead == "" {
+				markHead = res.Head
+			}
+			if err := j.MarkUpdated(seq, markHead, "auto"); err != nil {
 				res.OK = false
 				res.Error = fmt.Sprintf("record completed automatic update: %v", err)
 			}
 		}
-		eng.Close()
 		return finish()
 	}
+}
+
+func runAutoAttempt(ctx context.Context, root string, cfg *userconfig.Config, cfgPath string) (rep *generate.Report, head, branch string, err error) {
+	eng, head, branch, cleanup, err := openAutoEngine(ctx, root)
+	if err != nil {
+		return nil, head, branch, err
+	}
+	defer cleanup()
+
+	exec, err := buildExecutor(eng, cfg, cfgPath, runFlags{})
+	if err != nil {
+		return nil, head, branch, err
+	}
+	opts := generate.Options{
+		Executor:       exec,
+		Operation:      "auto-update",
+		Concurrency:    cfg.Concurrency,
+		Actions:        map[string]bool{plan.ActionRefresh: true, plan.ActionExtend: true},
+		PriceOverrides: cfg.Pricing,
+	}
+	switch e := exec.(type) {
+	case *generate.ModelExecutor:
+		opts.PriceRoute = e.Client.PriceRoute()
+	case *generate.AgentExecutor:
+		opts.PriceRoute = e.PriceRoute
+		opts.Subscription = e.Subscription
+	}
+	rep, err = generate.Run(ctx, eng, opts)
+	return rep, head, branch, err
+}
+
+// openAutoEngine opens an engine pinned to a temporary detached git worktree
+// at HEAD so concurrent edits or commits in the developer's main worktree
+// cannot trigger false agent_tree_modified failures while knowledge entries
+// and run state still target the canonical project. Falls back cleanly to the
+// main worktree if HEAD is unborn or worktree creation fails.
+func openAutoEngine(ctx context.Context, root string) (*engine.Engine, string, string, func(), error) {
+	mainProj, err := project.Discover(ctx, root)
+	if err != nil {
+		return nil, "", "", nil, err
+	}
+	var head, branch string
+	if mainProj.Git != nil {
+		head = mainProj.Git.Head(ctx)
+		branch = mainProj.Git.Branch(ctx)
+	}
+	if mainProj.Git != nil && head != "" {
+		wtBase := filepath.Join(mainProj.StateDir(), "auto-worktrees")
+		if mkErr := os.MkdirAll(wtBase, 0o700); mkErr == nil {
+			if slotDir, tmpErr := os.MkdirTemp(wtBase, "wt-*"); tmpErr == nil {
+				treeDir := filepath.Join(slotDir, "tree")
+				if wtRepo, wtErr := mainProj.Git.AddDetachedWorktree(ctx, treeDir, head); wtErr == nil {
+					wtRoot := wtRepo.Top
+					if rel := mainProj.RelRoot(); rel != "" {
+						wtRoot = filepath.Join(wtRepo.Top, filepath.FromSlash(rel))
+					}
+					if info, stErr := os.Stat(wtRoot); stErr == nil && info.IsDir() {
+						wtProj := &project.Project{
+							Root:             wtRoot,
+							Git:              wtRepo,
+							Config:           mainProj.Config,
+							Initialized:      mainProj.Initialized,
+							Home:             mainProj.Home,
+							StateDirOverride: mainProj.StateDir(),
+							StoreDirOverride: mainProj.Dir(),
+							CacheKeyRoot:     mainProj.Root,
+							BranchOverride:   branch,
+						}
+						if wtEng, openErr := engine.OpenProject(wtProj); openErr == nil {
+							cleanup := func() {
+								wtEng.Close()
+								_ = mainProj.Git.RemoveWorktree(ctx, treeDir)
+								_ = os.RemoveAll(slotDir)
+							}
+							return wtEng, head, branch, cleanup, nil
+						}
+					}
+					_ = mainProj.Git.RemoveWorktree(ctx, treeDir)
+				}
+				_ = os.RemoveAll(slotDir)
+			}
+		}
+	}
+	eng, err := engine.OpenProject(mainProj)
+	if err != nil {
+		return nil, head, branch, nil, err
+	}
+	return eng, head, branch, func() { eng.Close() }, nil
 }
 
 func headOf(ctx context.Context, eng *engine.Engine) string {

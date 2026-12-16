@@ -795,3 +795,83 @@ func TestContractCFingerprintFidelityRawBytesAndSpecialPaths(t *testing.T) {
 		}
 	})
 }
+
+func TestWorkTreeFingerprintSplitStoreDirCoversBothAndExemptsRunWrites(t *testing.T) {
+	if testing.Short() {
+		t.Skip("shells out to git")
+	}
+	testenv.Isolate(t)
+	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
+	mainDir := testenv.GitProject(t, map[string]string{"pkg/a.go": "package pkg\n"})
+	mainEng := testenv.Open(t, mainDir)
+	head := mainEng.P.Git.Head(context.Background())
+
+	wtTree := filepath.Join(t.TempDir(), "tree")
+	wtRepo, err := mainEng.P.Git.AddDetachedWorktree(context.Background(), wtTree, head)
+	if err != nil {
+		t.Fatalf("AddDetachedWorktree: %v", err)
+	}
+	t.Cleanup(func() { _ = mainEng.P.Git.RemoveWorktree(context.Background(), wtTree) })
+
+	wtProj := *mainEng.P
+	wtProj.Root = wtRepo.Top
+	wtProj.Git = wtRepo
+	wtProj.StateDirOverride = mainEng.P.StateDir()
+	wtProj.StoreDirOverride = mainEng.P.Dir()
+	wtProj.CacheKeyRoot = mainEng.P.Root
+	wtEng, err := engine.OpenProject(&wtProj)
+	if err != nil {
+		t.Fatalf("OpenProject(wt): %v", err)
+	}
+	t.Cleanup(func() { wtEng.Close() })
+
+	fp := WorkTreeFingerprint(wtEng)
+	writes := newRunWrites(wtEng, nil)
+	base, err := fp(context.Background(), writes)
+	if err != nil {
+		t.Fatalf("fp(base): %v", err)
+	}
+
+	// Sibling publication tracked in RunWrites into StoreDirOverride must not
+	// trip the work-tree fingerprint.
+	knowPath := wtEng.Store.Path("overview")
+	if err := os.MkdirAll(filepath.Dir(knowPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	content := []byte("---\nid: overview\n---\n# Overview\n")
+	if err := os.WriteFile(knowPath, content, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st, err := wtEng.Store.CurrentEntryState("overview")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writes.mu.Lock()
+	writes.expect[filepath.Clean(knowPath)] = st
+	writes.mu.Unlock()
+	if got, err := fp(context.Background(), writes); err != nil || got != base {
+		t.Fatalf("tracked sibling publication changed split-store fingerprint (err=%v)", err)
+	}
+
+	// Untracked tamper in StoreDirOverride MUST be detected.
+	rogueStore := filepath.Join(mainEng.P.Dir(), "rogue.txt")
+	if err := os.WriteFile(rogueStore, []byte("tamper\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := fp(context.Background(), writes); err != nil || got == base {
+		t.Fatalf("unauthorized write in StoreDirOverride was not detected (err=%v)", err)
+	}
+	_ = os.Remove(rogueStore)
+
+	// Untracked tamper in detached worktree's own .rwiki MUST also be detected.
+	rogueWT := filepath.Join(wtEng.P.Dir(), "rogue.txt")
+	if err := os.MkdirAll(filepath.Dir(rogueWT), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rogueWT, []byte("tamper\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := fp(context.Background(), writes); err != nil || got == base {
+		t.Fatalf("unauthorized write in detached worktree .rwiki was not detected (err=%v)", err)
+	}
+}

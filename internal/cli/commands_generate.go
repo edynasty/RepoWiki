@@ -299,12 +299,20 @@ func renderRunOutput(env *Env, rep *generate.Report) error {
 	return nil
 }
 
-func budgetFrom(cfg *userconfig.Config, execBudget userconfig.Budget, rf runFlags) llm.Budget {
+func budgetFrom(cfg *userconfig.Config, execType string, execBudget userconfig.Budget, rf runFlags) llm.Budget {
+	defTokens := defaultMaxTokens
+	if execType == userconfig.ExecutorAgent {
+		// External coding agents report cumulative multi-turn input tokens
+		// (often mostly cached prompt reads). Do not impose the 3M Direct-API
+		// token cap unless the user explicitly configures max_tokens;
+		// max_requests (default 300 invocations) still bounds runaway runs.
+		defTokens = 0
+	}
 	b := userconfig.ResolveBudget(
 		userconfig.Budget{MaxRequests: rf.maxRequests, MaxTokens: rf.maxTokens},
 		execBudget,
 		cfg.Budget,
-		userconfig.Budget{MaxRequests: defaultMaxRequests, MaxTokens: defaultMaxTokens},
+		userconfig.Budget{MaxRequests: defaultMaxRequests, MaxTokens: defTokens},
 	)
 	return llm.Budget{MaxRequests: b.MaxRequests, MaxTokens: b.MaxTokens}
 }
@@ -379,7 +387,7 @@ func buildExecutor(eng *engine.Engine, cfg *userconfig.Config, cfgPath string, r
 	if err != nil {
 		return nil, err
 	}
-	meter := llm.NewMeter(budgetFrom(cfg, resolved.Profile.Budget, rf))
+	meter := llm.NewMeter(budgetFrom(cfg, resolved.Profile.Type, resolved.Profile.Budget, rf))
 	switch resolved.Profile.Type {
 	case userconfig.ExecutorAPI:
 		kr := func(ctx context.Context, id string) (string, error) {

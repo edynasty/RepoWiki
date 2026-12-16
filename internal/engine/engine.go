@@ -68,7 +68,7 @@ func OpenProject(p *project.Project) (*Engine, error) {
 	e := &Engine{
 		P:     p,
 		Root:  root,
-		Store: store.New(p.Dir(), filepath.Join(p.StateDir(), "backups")),
+		Store: store.New(p.StoreDir(), filepath.Join(p.StateDir(), "backups")),
 	}
 	e.checker = &evidence.Checker{Root: root, Inventory: root.Files}
 	if p.Initialized {

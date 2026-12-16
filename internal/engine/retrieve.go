@@ -58,7 +58,7 @@ type ProjectInfo struct {
 func (e *Engine) Info(ctx context.Context) ProjectInfo {
 	pi := ProjectInfo{Name: e.P.Name(), Root: e.P.Root, Language: e.P.Config.Language, Initialized: e.P.Initialized}
 	if e.P.Git != nil {
-		pi.Branch = e.P.Git.Branch(ctx)
+		pi.Branch = e.P.EffectiveBranch(ctx)
 		if h := e.P.Git.Head(ctx); len(h) >= 12 {
 			pi.Head = h[:12]
 		}
