@@ -63,11 +63,11 @@ type agentStreamParser struct {
 	agyStepActive bool
 	agyStepBuf    strings.Builder
 	line          []byte
-	readBytes   int
-	skipLine    bool
-	streamError string
-	turnSeq     int
-	activeTurns map[string]string
+	readBytes     int
+	skipLine      bool
+	streamError   string
+	turnSeq       int
+	activeTurns   map[string]string
 
 	seen          map[string]struct{}
 	activeSession string

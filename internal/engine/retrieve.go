@@ -349,19 +349,19 @@ type ReadOptions struct {
 // ReadResult is an entry or one of its sections.
 type ReadResult struct {
 	EntryRef
-	Managed      bool              `json:"managed"`
-	Tags         []string          `json:"tags,omitempty"`
-	Scope        []string          `json:"scope,omitempty"`
-	Related      []string          `json:"related,omitempty"`
-	Origin       *knowledge.Origin `json:"origin,omitempty"`
+	Managed      bool                    `json:"managed"`
+	Tags         []string                `json:"tags,omitempty"`
+	Scope        []string                `json:"scope,omitempty"`
+	Related      []string                `json:"related,omitempty"`
+	Origin       *knowledge.Origin       `json:"origin,omitempty"`
 	StaleSources []string                `json:"staleSources,omitempty"`
 	Sources      []evidence.SourceStatus `json:"sources,omitempty"`
 	Drift        *evidence.Drift         `json:"drift,omitempty"`
-	Sections     []SectionInfo     `json:"sections"`
-	Section      string            `json:"section,omitempty"`
-	Content      string            `json:"content"`
-	Truncated    bool              `json:"truncated,omitempty"`
-	Next         string            `json:"next,omitempty"`
+	Sections     []SectionInfo           `json:"sections"`
+	Section      string                  `json:"section,omitempty"`
+	Content      string                  `json:"content"`
+	Truncated    bool                    `json:"truncated,omitempty"`
+	Next         string                  `json:"next,omitempty"`
 }
 
 // SplitRef splits "id#anchor".
