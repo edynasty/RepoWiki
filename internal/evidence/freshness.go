@@ -135,8 +135,18 @@ func (st *fileState) split() *fileLines {
 	return st.lines
 }
 
-// Check evaluates one entry.
+// Check evaluates one entry, including scope drift.
 func (c *Checker) Check(ctx context.Context, e *knowledge.Entry) Freshness {
+	f := c.CheckSources(e)
+	if d := c.drift(ctx, e); d != nil {
+		f.Drift = d
+	}
+	return f
+}
+
+// CheckSources evaluates an entry's cited file sources without scanning the
+// full repository inventory for scope drift.
+func (c *Checker) CheckSources(e *knowledge.Entry) Freshness {
 	f := Freshness{State: Fresh}
 	files, unknown := 0, 0
 	for _, s := range e.Sources {
@@ -156,9 +166,6 @@ func (c *Checker) Check(ctx context.Context, e *knowledge.Entry) Freshness {
 	}
 	if f.State != Stale && (files == 0 || unknown > 0) {
 		f.State = Unknown
-	}
-	if d := c.drift(ctx, e); d != nil {
-		f.Drift = d
 	}
 	return f
 }

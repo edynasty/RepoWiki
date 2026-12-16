@@ -242,6 +242,7 @@ func cmdRead(ctx context.Context, env *Env, args []string) error {
 	section := f.String("section", "", "read one section (heading anchor)")
 	toc := f.Bool("toc", "list sections only")
 	budget := f.Int("budget", 0, "content budget in estimated tokens (default 4000, -1 unlimited)")
+	noDrift := f.Bool("no-drift", "skip full-repo scope drift scan for faster interactive reads")
 	editable := f.Bool("editable", "print the whole entry file (header and body) to edit and submit again")
 	pos, err := f.Parse(args)
 	if err != nil {
@@ -271,7 +272,7 @@ func cmdRead(ctx context.Context, env *Env, args []string) error {
 	if *toc {
 		b = 1
 	}
-	res, err := eng.Read(ctx, id, engine.ReadOptions{Section: anchor, Budget: b})
+	res, err := eng.Read(ctx, id, engine.ReadOptions{Section: anchor, Budget: b, NoDrift: *noDrift})
 	if err != nil {
 		return err
 	}

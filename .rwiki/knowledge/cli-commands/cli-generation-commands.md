@@ -17,10 +17,6 @@ scope:
   - /internal/cli/
 sources:
   - path: internal/cli/commands_generate.go
-    lines: 24-45
-    hash: 32adfc364015a442
-    anchor: 6643d5a815334c9f
-  - path: internal/cli/commands_generate.go
     lines: 74-78
     hash: 32adfc364015a442
     anchor: 603f1d24d77f29fa
@@ -96,6 +92,10 @@ sources:
     lines: 306-322
     hash: 32adfc364015a442
     anchor: eb3b96301e165ca2
+  - path: docs/CLI.md
+    lines: 452-457
+    hash: 435a6c8d1220bbd0
+    anchor: d7822effa38736f5
   - path: internal/cli/commands_generate.go
     lines: 329-361
     hash: 32adfc364015a442
@@ -113,9 +113,17 @@ sources:
     hash: 32adfc364015a442
     anchor: 2cdb0a38109aaa96
   - path: docs/CLI.md
-    lines: 439-504
-    hash: c9bfc775684c079e
-    anchor: 1002c628ae261d8d
+    lines: 182-208
+    hash: 435a6c8d1220bbd0
+    anchor: 4364d56d275f5815
+  - path: docs/CLI.md
+    lines: 482-494
+    hash: 435a6c8d1220bbd0
+    anchor: 60f028a09207e52a
+  - path: internal/cli/commands_generate.go
+    lines: 47-52
+    hash: 32adfc364015a442
+    anchor: a04733eeb92b0597
   - path: internal/cli/commands_generate.go
     lines: 255-288
     hash: 32adfc364015a442
@@ -130,7 +138,7 @@ sources:
     anchor: cf46acd2e5c90142
   - path: docs/CLI.md
     lines: 883-893
-    hash: c9bfc775684c079e
+    hash: 435a6c8d1220bbd0
     anchor: 166cf278a3083e14
   - path: internal/cli/commands_generate.go
     lines: 242-252
@@ -142,7 +150,7 @@ sources:
     anchor: b0bf9c2184d72e10
   - path: docs/CLI.md
     lines: 78-93
-    hash: c9bfc775684c079e
+    hash: 435a6c8d1220bbd0
     anchor: 449485619d7b2e6e
   - path: internal/cli/commands_generate.go
     lines: 235-238
@@ -165,12 +173,16 @@ sources:
     hash: f08fe722e1231e59
     anchor: e1f02e4aaf3bd6f3
   - path: internal/cli/commands_generate.go
-    lines: 300-328
+    lines: 300-361
     hash: 32adfc364015a442
-    anchor: 6c243d389c7d4df4
+    anchor: 58456f851f0228e5
+  - path: docs/CLI.md
+    lines: 458-466
+    hash: 435a6c8d1220bbd0
+    anchor: 6d1789b78b8ee8fe
   - path: docs/CLI.md
     lines: 506-519
-    hash: c9bfc775684c079e
+    hash: 435a6c8d1220bbd0
     anchor: 9c9bd3eff8c11a8a
 related:
   - modules/generate
@@ -182,9 +194,9 @@ basis: source
 managed: true
 origin:
   by: agent:paseo-default
-  run: 20261204T114750Z-640b36
-  commit: 74a64bc739616faacc2c6cbc1d06761edd4a91ff
-  at: "2026-12-04T11:57:19Z"
+  run: 20261215T083409Z-daddce
+  commit: 0a662cc249b0a4404efca8db2062a54163bfb427
+  at: "2026-12-15T08:35:52Z"
 scope_state:
   files: 14
   hash: 2ae7eb21f242c887
@@ -215,13 +227,13 @@ Ordered steps in `runTasks` (`internal/cli/commands_generate.go:111-253`):
 
 ## Executor selection: model vs agent
 
-`resolveProfileWithOverrides` (`internal/cli/commands_generate.go:300-363`) freezes the precedence: CLI flags (`--model`, `--reasoning-effort`) > env overrides (`RWIKI_LLM_*`, Direct API only, never applied to agent CLIs) > selected executor profile > global `default_executor`/legacy `model:` block > built-in `codex` recommendation or agent native default. `--executor` accepts named config profiles, `codex`, `agent:<name>` (presets in `generate.AgentNames`), or legacy `model`; unknown names fail with a `no_executor` engine error listing the known options (`internal/cli/commands_generate.go:306-322`). Negative `--context-tokens`/`--max-read-lines`/`--max-tool-bytes` are usage errors; agent-type profiles additionally pass `validateAgent` (`internal/cli/commands_generate.go:329-361`).
+`resolveProfileWithOverrides` (`internal/cli/commands_generate.go:300-363`) freezes the precedence: CLI flags (`--model`, `--reasoning-effort`) > env overrides (`RWIKI_LLM_*`, Direct API only, never applied to agent CLIs) > selected executor profile > global `default_executor`/legacy `model:` block > built-in `codex` recommendation or agent native default. `--executor` accepts named config profiles, `codex`, `agent:<name>` (presets in `generate.AgentNames`), or legacy `model`; unknown executor names fail with a usage error listing the known options, while no executor chosen yields `no_executor` (`internal/cli/commands_generate.go:306-322`, `docs/CLI.md:452-457`). Negative `--context-tokens`/`--max-read-lines`/`--max-tool-bytes` are usage errors; agent-type profiles additionally pass `validateAgent` (`internal/cli/commands_generate.go:329-361`).
 
 `buildExecutor` (`internal/cli/commands_generate.go:365-404`) then branches on profile type: `type: api` constructs `generate.NewModelExecutorFromProfile` with an `llm.NewMeter(budgetFrom(...))`; `type: agent` builds an agent spec via `generate.BuildAgentSpecE` and `generate.NewAgentExecutor` with the worktree fingerprint and API key env vars. Both get a shared `llm.Meter` attached, which is the hand-off into `internal/llm` metering.
 
 ## Token budgets
 
-`budgetFrom` (`internal/cli/commands_generate.go:290-298`) resolves the effective budget with precedence: CLI flags (`--max-requests`, `--max-tokens`) > executor profile `budget` > global user-config `budget` > built-in defaults (`defaultMaxRequests = 300`, `defaultMaxTokens = 3_000_000`, `internal/cli/commands_generate.go:24-28`). Semantics differ by executor type (documented in `docs/CLI.md:439-504`): for the Direct API the token cap is locally enforced (pre-reservation, `tokenBudgetEnforced: true`); for external agent CLIs it is only checked between tasks, never mid-task, and `tokenBudgetExhaustion` is reported as `false` with a `budgetNote`. `--max-tokens -1` and `--max-requests -1` mean unlimited.
+`budgetFrom` (`internal/cli/commands_generate.go:290-298`) resolves the effective budget with precedence: CLI flags (`--max-requests`, `--max-tokens`) > executor profile `budget` > global user-config `budget` > built-in defaults (`defaultMaxRequests = 300`, `defaultMaxTokens = 3_000_000`, `internal/cli/commands_generate.go:24-28`). The Direct API pre-reserves tokens and reports `tokenBudgetEnforced: true` only for a positive, locally enforced cap. External agent CLIs always report `tokenBudgetEnforced: false`: when structured usage is available, the cap is checked between tasks, never mid-task; otherwise token usage is unmeasured. `budgetNote` explains external CLI limits when a token cap is configured (`docs/CLI.md:182-208`, `docs/CLI.md:482-494`). `--max-tokens -1` and `--max-requests -1` mean unlimited (`internal/cli/commands_generate.go:47-52`).
 
 ## JSONL progress stream and report rendering
 
@@ -259,6 +271,6 @@ flowchart LR
 ## Pitfalls
 
 - `--dry-run` with explicit `--executor`/`--model`/`--reasoning-effort` still validates the profile (`internal/cli/commands_generate.go:209-216`); removing that check reintroduces silent quota-wasting failures.
-- Agent CLIs never leak `RWIKI_LLM_*` env overrides or `--model` overrides (frozen precedence, `internal/cli/commands_generate.go:300-328`); the report's `observedModel` is only what the CLI/API reported, never inferred.
+- Agent CLIs never inherit `RWIKI_LLM_*` env overrides. Explicit `--model` and `--reasoning-effort` overrides are applied to the selected profile and validated; unsupported overrides fail with exit 2. For `agy`, the unsupported setting is `profile`, not `--model` or `--reasoning-effort` (`internal/cli/commands_generate.go:300-361`, `docs/CLI.md:458-466`). The report's `observedModel` is only what the CLI/API reported, never inferred (`docs/CLI.md:482-494`).
 - The empty-plan no-executor escape (`internal/cli/commands_generate.go:149-166`) means `update` can exit 0 without any executor configured; `generate` with planned creation still requires one.
 - JSONL consumers must read the terminal frame plus `stopped`/`failed`/`pending` fields, not only the `error` object: executor runtime failures are folded into the report, and exit 7 signals budget exhaustion even when most tasks published (`docs/CLI.md:506-519`).

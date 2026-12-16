@@ -458,6 +458,18 @@ func (r *Root) Files(ctx context.Context) ([]string, error) {
 		}
 		return true
 	}
+	// Keep one open *os.Root handle for the current parent directory so sorted
+	// candidates (such as git ls-files output) perform one fstatat per file
+	// instead of re-opening every ancestor directory from the repo root.
+	var (
+		curDir  = "."
+		curRoot *os.Root
+	)
+	defer func() {
+		if curRoot != nil {
+			curRoot.Close()
+		}
+	}()
 	for _, rel := range candidates {
 		c, err := Clean(rel)
 		if err != nil || c == "." {
@@ -466,10 +478,31 @@ func (r *Root) Files(ctx context.Context) ([]string, error) {
 		if excluded, _ := r.Policy.Excluded(c); excluded {
 			continue
 		}
-		if !verifyParentDirs(c) {
-			continue
+		dir := path.Dir(c)
+		base := path.Base(c)
+		var info fs.FileInfo
+		if dir == "." {
+			info, err = r.root.Lstat(base)
+		} else {
+			if dir != curDir {
+				if curRoot != nil {
+					curRoot.Close()
+					curRoot = nil
+				}
+				curDir = dir
+				if verifyParentDirs(c) {
+					if dr, oerr := r.root.OpenRoot(filepath.FromSlash(dir)); oerr == nil {
+						curRoot = dr
+					} else {
+						verifiedDirs[dir] = false
+					}
+				}
+			}
+			if curRoot == nil {
+				continue
+			}
+			info, err = curRoot.Lstat(base)
 		}
-		info, err := r.root.Lstat(filepath.FromSlash(c))
 		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}

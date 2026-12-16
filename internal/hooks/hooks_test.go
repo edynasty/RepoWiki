@@ -6,7 +6,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/edynasty/RepoWiki/internal/gitx"
 	"github.com/edynasty/RepoWiki/internal/hooks"
@@ -162,5 +164,56 @@ func TestAutoModeIgnoresGlobalConfig(t *testing.T) {
 	}
 	if err := hooks.SetAutoUpdate(ctx, r, false); err != nil {
 		t.Errorf("clearing with only a global setting: %v", err)
+	}
+}
+
+func TestJournalAutoHistoryAndLogTail(t *testing.T) {
+	j := hooks.Journal{Dir: t.TempDir()}
+	for i := 0; i < 3; i++ {
+		if _, _, err := j.Record(hooks.Event{
+			Event:  "post-commit",
+			Head:   "head-" + string(rune('a'+i)),
+			Branch: "main",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	evs, err := j.Events(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(evs) != 2 || evs[0].Head != "head-b" || evs[1].Head != "head-c" {
+		t.Fatalf("Events(2) = %+v", evs)
+	}
+
+	t0 := time.Now().UTC().Add(-2 * time.Minute)
+	if err := j.SaveAuto(hooks.AutoResult{
+		Time: t0, OK: true, Run: "run-1", Published: 2, TriggerEvent: "post-commit", Executor: "omp",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.SaveAuto(hooks.AutoResult{
+		Time: t0.Add(time.Minute), OK: false, Run: "run-2", Failed: 1, FailedTasks: []string{"entry-a: boom"}, Error: "boom",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	hist, err := j.AutoHistory(10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hist) != 2 || hist[0].Run != "run-1" || hist[1].Run != "run-2" || len(hist[1].FailedTasks) != 1 {
+		t.Fatalf("AutoHistory = %+v", hist)
+	}
+	last := j.LoadAuto()
+	if last == nil || last.Run != "run-2" {
+		t.Fatalf("LoadAuto = %+v", last)
+	}
+
+	if err := os.WriteFile(j.LogPath(), []byte("line1\nline2\nline3\nline4\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tail := j.LogTail(2, 1024)
+	if strings.TrimSpace(tail) != "line3\nline4" {
+		t.Fatalf("LogTail = %q, want line3\\nline4", tail)
 	}
 }

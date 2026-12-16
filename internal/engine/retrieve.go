@@ -36,8 +36,8 @@ type EntryRef struct {
 	Freshness evidence.State  `json:"freshness"`
 }
 
-func (e *Engine) ref(ctx context.Context, it *Item, withSummary bool) EntryRef {
-	r := EntryRef{ID: it.ID, Kind: it.Entry.Kind, Title: it.Entry.Title, Basis: it.Entry.Basis, Freshness: e.Freshness(ctx, it).State}
+func (e *Engine) ref(_ context.Context, it *Item, withSummary bool) EntryRef {
+	r := EntryRef{ID: it.ID, Kind: it.Entry.Kind, Title: it.Entry.Title, Basis: it.Entry.Basis, Freshness: e.FreshnessSources(it).State}
 	if withSummary {
 		r.Summary = it.Entry.Summary
 	}
@@ -75,7 +75,7 @@ type Counts struct {
 	Invalid int `json:"invalid"`
 }
 
-func (e *Engine) counts(ctx context.Context) Counts {
+func (e *Engine) counts(_ context.Context) Counts {
 	var c Counts
 	for _, it := range e.items {
 		c.Total++
@@ -83,7 +83,7 @@ func (e *Engine) counts(ctx context.Context) Counts {
 			c.Invalid++
 			continue
 		}
-		switch e.Freshness(ctx, it).State {
+		switch e.FreshnessSources(it).State {
 		case evidence.Fresh:
 			c.Fresh++
 		case evidence.Stale:
@@ -341,6 +341,9 @@ type ReadOptions struct {
 	Section string
 	// Budget caps the content in estimated tokens (0 = default, <0 = none).
 	Budget int
+	// NoDrift skips scanning the full repository file inventory for scope
+	// drift (freshness and cited sources are still verified).
+	NoDrift bool
 }
 
 // ReadResult is an entry or one of its sections.
@@ -351,8 +354,9 @@ type ReadResult struct {
 	Scope        []string          `json:"scope,omitempty"`
 	Related      []string          `json:"related,omitempty"`
 	Origin       *knowledge.Origin `json:"origin,omitempty"`
-	StaleSources []string          `json:"staleSources,omitempty"`
-	Drift        *evidence.Drift   `json:"drift,omitempty"`
+	StaleSources []string                `json:"staleSources,omitempty"`
+	Sources      []evidence.SourceStatus `json:"sources,omitempty"`
+	Drift        *evidence.Drift         `json:"drift,omitempty"`
 	Sections     []SectionInfo     `json:"sections"`
 	Section      string            `json:"section,omitempty"`
 	Content      string            `json:"content"`
@@ -401,12 +405,17 @@ func (e *Engine) Read(ctx context.Context, id string, o ReadOptions) (*ReadResul
 	if o.Budget == 0 {
 		o.Budget = DefaultReadBudget
 	}
-	f := e.Freshness(ctx, it)
+	var f evidence.Freshness
+	if o.NoDrift {
+		f = e.FreshnessSources(it)
+	} else {
+		f = e.Freshness(ctx, it)
+	}
 	en := it.Entry
 	res := &ReadResult{
 		EntryRef: e.ref(ctx, it, true),
 		Managed:  en.Managed, Tags: en.Tags, Scope: en.Scope, Related: en.Related, Origin: en.Origin,
-		StaleSources: f.StaleSources(), Drift: f.Drift, Section: o.Section,
+		StaleSources: f.StaleSources(), Sources: f.Sources, Drift: f.Drift, Section: o.Section,
 		Sections: []SectionInfo{},
 	}
 	for _, s := range it.Sections {

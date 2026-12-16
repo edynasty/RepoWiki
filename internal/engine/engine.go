@@ -45,7 +45,8 @@ type Item struct {
 	Err      error
 	Sections []knowledge.Section
 
-	fresh *evidence.Freshness
+	fresh        *evidence.Freshness
+	freshSources *evidence.Freshness
 }
 
 // Open discovers the project containing dir and opens it. Knowledge may be
@@ -167,13 +168,28 @@ func (e *Engine) Item(id string) (*Item, error) {
 	return it, nil
 }
 
-// Freshness evaluates (once per engine) an entry's freshness.
+// Freshness evaluates (once per engine) an entry's freshness including scope drift.
 func (e *Engine) Freshness(ctx context.Context, it *Item) evidence.Freshness {
 	if it.fresh == nil {
 		f := e.checker.Check(ctx, it.Entry)
 		it.fresh = &f
+		it.freshSources = &f
 	}
 	return *it.fresh
+}
+
+// FreshnessSources evaluates an entry's cited sources without scanning the
+// entire repository inventory for scope drift (used by overview/sources/refs
+// where Drift is not reported).
+func (e *Engine) FreshnessSources(it *Item) evidence.Freshness {
+	if it.fresh != nil {
+		return *it.fresh
+	}
+	if it.freshSources == nil {
+		f := e.checker.CheckSources(it.Entry)
+		it.freshSources = &f
+	}
+	return *it.freshSources
 }
 
 func (e *Engine) closestIDs(id string) []string {

@@ -236,7 +236,7 @@ type modelSession struct {
 
 func (s *modelSession) Draft(ctx context.Context) (string, error) {
 	s.msgs = []llm.Message{
-		llm.StaticMessage("system", SystemPrompt()),
+		llm.StaticMessage("system", SystemPromptWithCustom(s.req.CustomPrompt)),
 		llm.ProjectContextMessage(ProjectContextPrompt(s.req)),
 		llm.StaticMessage("user", TaskPrompt(s.req)),
 	}
@@ -296,7 +296,10 @@ var Presets = map[string]userconfig.Agent{
 		Command:      []string{"omp", "-p", "--mode", "json", "--no-session", "--no-tools", "--no-extensions", "--no-lsp", "--no-prewalk", "--no-rules", "--no-skills", "--no-context-files", "--tools", "read,grep,glob", "--cwd", "{dir}", "{prompt}"},
 		OutputFormat: "omp-json",
 	},
-	"agy":    {Command: []string{"agy", "--mode", "plan", "--output-format", "text", "--disable-slash-commands", "-p", "{prompt}"}},
+	"agy": {
+		Command:      []string{"agy", "--mode", "plan", "--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands"},
+		OutputFormat: "agy-json",
+	},
 	"cursor": {Command: []string{"cursor-agent", "-p", "--mode", "ask", "--output-format", "text", "--workspace", "{dir}", "{prompt}"}},
 }
 
@@ -433,7 +436,7 @@ func BuildAgentSpecE(cfg *userconfig.Config, prof userconfig.ExecutorProfile) (u
 		if effort != "" {
 			extra = append(extra, "--effort", effort)
 		}
-		// Insert before trailing "-p", "{prompt}".
+		// Insert before trailing "-p", "{prompt}", or append when using stream-json stdin.
 		if len(extra) > 0 {
 			if len(cmd) >= 2 && cmd[len(cmd)-2] == "-p" && cmd[len(cmd)-1] == "{prompt}" {
 				cmd = append(append(cmd[:len(cmd)-2:len(cmd)-2], extra...), "-p", "{prompt}")
@@ -585,6 +588,25 @@ func (a *AgentExecutor) supportsSystemPromptFile() bool {
 	return true
 }
 
+// supportsPromptFile reports whether the agent CLI accepts an @<path> file
+// argument in place of an inline {prompt} string (e.g. omp's positional
+// MESSAGES syntax). Using a temp file avoids hitting command-line length
+// limits on large repair prompts.
+func (a *AgentExecutor) supportsPromptFile() bool {
+	if len(a.Spec.Command) == 0 {
+		return false
+	}
+	if filepath.Base(a.Spec.Command[0]) != "omp" {
+		return false
+	}
+	for _, arg := range a.Spec.Command {
+		if arg == "{prompt}" {
+			return true
+		}
+	}
+	return false
+}
+
 func hasCommandFlag(cmd []string, flags ...string) bool {
 	for _, arg := range cmd {
 		for _, fl := range flags {
@@ -712,7 +734,8 @@ func (a *AgentExecutor) invokeWithOptions(ctx context.Context, opts agentInvokeO
 			usesPrompt = true
 		}
 	}
-	if usesPrompt && len(prompt) > maxArgvPrompt {
+	usePromptFile := usesPrompt && len(prompt) > maxArgvPrompt && a.supportsPromptFile()
+	if usesPrompt && len(prompt) > maxArgvPrompt && !usePromptFile {
 		return "", &agentFailure{"agent_prompt_limit", fmt.Sprintf("task prompt is %d bytes, over the %d-byte command-line limit; omit {prompt} and use standard input", len(prompt), maxArgvPrompt)}
 	}
 	// A fingerprint failure is not skipped: an unverifiable tree must fail the
@@ -731,6 +754,14 @@ func (a *AgentExecutor) invokeWithOptions(ctx context.Context, opts agentInvokeO
 	}
 	defer os.RemoveAll(tmp)
 	outFile := filepath.Join(tmp, "reply.md")
+	promptArg := prompt
+	if usePromptFile {
+		promptFile := filepath.Join(tmp, "prompt.md")
+		if err := os.WriteFile(promptFile, []byte(prompt), 0600); err != nil {
+			return "", &agentFailure{"agent_temp_dir", "cannot write the agent prompt file"}
+		}
+		promptArg = "@" + promptFile
+	}
 	prefixFile := ""
 	if systemPrefix != "" && a.supportsSystemPromptFile() {
 		prefixFile = filepath.Join(tmp, "system-prefix.md")
@@ -801,7 +832,7 @@ func (a *AgentExecutor) invokeWithOptions(ctx context.Context, opts agentInvokeO
 		}
 		arg = strings.ReplaceAll(arg, "{dir}", a.Dir)
 		arg = strings.ReplaceAll(arg, "{out}", outFile)
-		arg = strings.ReplaceAll(arg, "{prompt}", prompt)
+		arg = strings.ReplaceAll(arg, "{prompt}", promptArg)
 		args = append(args, arg)
 	}
 	if len(extraFlags) > 0 && !injectedExtras {
@@ -825,7 +856,15 @@ func (a *AgentExecutor) invokeWithOptions(ctx context.Context, opts agentInvokeO
 	cmd.Dir = a.Dir
 	cmd.Env = a.environment()
 	if !usesPrompt {
-		cmd.Stdin = strings.NewReader(prompt)
+		if a.Spec.OutputFormat == "agy-json" {
+			stdinJSON, err := encodeAGYStreamInput(prompt)
+			if err != nil {
+				return "", &agentFailure{"agent_prompt_encode", "cannot encode agent stream-json input"}
+			}
+			cmd.Stdin = bytes.NewReader(stdinJSON)
+		} else {
+			cmd.Stdin = strings.NewReader(prompt)
+		}
 	}
 	stdout := &capped{}
 	cmd.Stderr = io.Discard
@@ -886,7 +925,7 @@ func (a *AgentExecutor) invokeWithOptions(ctx context.Context, opts agentInvokeO
 			}
 		},
 	})
-	structured := a.Spec.OutputFormat == "codex-json" || a.Spec.OutputFormat == "omp-json"
+	structured := a.Spec.OutputFormat == "codex-json" || a.Spec.OutputFormat == "omp-json" || a.Spec.OutputFormat == "agy-json"
 	if structured {
 		cmd.Stdout = parser
 	} else {
@@ -991,6 +1030,23 @@ func (a *AgentExecutor) invokeWithOptions(ctx context.Context, opts agentInvokeO
 	}
 	settle("")
 	return answer, nil
+}
+
+func encodeAGYStreamInput(prompt string) ([]byte, error) {
+	payload := struct {
+		Event   string `json:"event"`
+		Message struct {
+			Content string `json:"content"`
+		} `json:"message"`
+	}{
+		Event: "user",
+	}
+	payload.Message.Content = prompt
+	b, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+	return append(b, '\n'), nil
 }
 
 func firstNonEmptyStr(a, b string) string {

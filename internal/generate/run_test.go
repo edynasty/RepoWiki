@@ -812,6 +812,32 @@ func TestAgentPromptTooLargeForArgv(t *testing.T) {
 	}
 }
 
+func TestOmpSupportsPromptFileForLargePrompts(t *testing.T) {
+	testenv.Isolate(t)
+	e := testenv.Open(t, sampleProject(t))
+	m := llm.NewMeter(llm.Budget{})
+	binDir := t.TempDir()
+	fakeOmp := filepath.Join(binDir, "omp")
+	script := "#!/bin/sh\nfor arg in \"$@\"; do\n  case \"$arg\" in\n    @*) f=\"${arg#@}\"; wc -c < \"$f\" | tr -d ' ' ; exit 0 ;;\n  esac\ndone\necho no-prompt-file\nexit 1\n"
+	if err := os.WriteFile(fakeOmp, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a, err := NewAgentExecutor("omp", userconfig.Agent{
+		Command: []string{fakeOmp, "-p", "{prompt}"},
+	}, e.P.Root, m, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	big := strings.Repeat("a", maxArgvPrompt+1024)
+	out, err := a.invoke(context.Background(), big, nil)
+	if err != nil {
+		t.Fatalf("omp invoke with large prompt failed: %v", err)
+	}
+	if strings.TrimSpace(out) != fmt.Sprintf("%d", len(big)) {
+		t.Fatalf("out = %q, want byte count %d", out, len(big))
+	}
+}
+
 func TestFingerprintErrorFailsTask(t *testing.T) {
 	testenv.Isolate(t)
 	e := testenv.Open(t, sampleProject(t))

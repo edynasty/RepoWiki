@@ -74,3 +74,25 @@ func TestTrustedPromptBoundaryOnBothWires(t *testing.T) {
 		})
 	}
 }
+
+func TestCustomPromptInjectionAndCacheKey(t *testing.T) {
+	if got := SystemPromptWithCustom("   "); got != SystemPrompt() {
+		t.Fatalf("blank custom prompt altered SystemPrompt()")
+	}
+	const custom = "Focus heavily on Spring Cloud Gateway routes and Redis locks."
+	if got := SystemPromptWithCustom(custom); !strings.Contains(got, custom) {
+		t.Fatalf("SystemPromptWithCustom missing custom instructions")
+	}
+	req := &Request{Project: "demo", Language: "zh-CN", CustomPrompt: custom}
+	if got := AgentStaticPrefix(req); !strings.Contains(got, custom) {
+		t.Fatalf("AgentStaticPrefix missing custom instructions")
+	}
+	if got := buildCatalogSystemPrompt("zh-CN", "demo", "digest", custom); !strings.Contains(got, custom) {
+		t.Fatalf("buildCatalogSystemPrompt missing custom instructions")
+	}
+	kDefault := buildPromptCacheKey("/repo", "demo", "zh-CN", "codex", "ctx", "")
+	kCustom := buildPromptCacheKey("/repo", "demo", "zh-CN", "codex", "ctx", custom)
+	if kDefault == kCustom {
+		t.Fatalf("expected custom prompt to change cache key, both were %s", kDefault)
+	}
+}

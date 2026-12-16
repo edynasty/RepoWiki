@@ -38,15 +38,22 @@ type Mark struct {
 	By string `json:"by"`
 }
 
-// AutoResult is the outcome of the last automatic update.
+// AutoResult is the outcome of an automatic update.
 type AutoResult struct {
-	Time      time.Time `json:"time"`
-	OK        bool      `json:"ok"`
-	Run       string    `json:"run,omitempty"`
-	Published int       `json:"published"`
-	Failed    int       `json:"failed"`
-	Stopped   string    `json:"stopped,omitempty"`
-	Error     string    `json:"error,omitempty"`
+	Time            time.Time `json:"time"`
+	OK              bool      `json:"ok"`
+	Run             string    `json:"run,omitempty"`
+	Published       int       `json:"published"`
+	Failed          int       `json:"failed"`
+	Stopped         string    `json:"stopped,omitempty"`
+	Error           string    `json:"error,omitempty"`
+	TriggerEvent    string    `json:"triggerEvent,omitempty"`
+	Head            string    `json:"head,omitempty"`
+	Branch          string    `json:"branch,omitempty"`
+	DurationSeconds float64   `json:"durationSeconds,omitempty"`
+	Executor        string    `json:"executor,omitempty"`
+	Model           string    `json:"model,omitempty"`
+	FailedTasks     []string  `json:"failedTasks,omitempty"`
 }
 
 // Journal is the event log of one project work tree, kept in its local
@@ -56,12 +63,14 @@ type AutoResult struct {
 type Journal struct{ Dir string }
 
 const (
-	journalFile = "events.jsonl"
-	markFile    = "updated.json"
-	autoFile    = "auto.json"
+	journalFile     = "events.jsonl"
+	markFile        = "updated.json"
+	autoFile        = "auto.json"
+	autoHistoryFile = "auto-history.jsonl"
 	// compactAt bounds the journal; older covered events are dropped.
-	compactAt = 256 << 10
-	keepLines = 500
+	compactAt      = 256 << 10
+	keepLines      = 500
+	maxAutoHistory = 100
 )
 
 func (j Journal) path(name string) string { return filepath.Join(j.Dir, name) }
@@ -221,12 +230,106 @@ func (j Journal) MarkUpdated(seq int64, head, by string) error {
 	return writeJSON(j.path(markFile), Mark{Seq: seq, Head: head, Time: time.Now().UTC(), By: by})
 }
 
-// SaveAuto stores the outcome of an automatic update.
+// Events returns up to the last limit recorded events in chronological order
+// (all events when limit <= 0).
+func (j Journal) Events(limit int) ([]Event, error) {
+	events, err := j.read()
+	if err != nil {
+		return nil, err
+	}
+	if limit > 0 && len(events) > limit {
+		events = events[len(events)-limit:]
+	}
+	return events, nil
+}
+
+// SaveAuto stores the outcome of an automatic update as both the latest
+// summary (auto.json) and an appended history record (auto-history.jsonl).
 func (j Journal) SaveAuto(r AutoResult) error {
 	if err := os.MkdirAll(j.Dir, 0o700); err != nil {
 		return err
 	}
-	return writeJSON(j.path(autoFile), r)
+	if err := writeJSON(j.path(autoFile), r); err != nil {
+		return err
+	}
+	l, err := j.lock()
+	if err != nil {
+		return err
+	}
+	defer l.Unlock()
+	history, _ := j.readAutoHistory()
+	history = append(history, r)
+	if len(history) > maxAutoHistory {
+		history = history[len(history)-maxAutoHistory:]
+	}
+	var b bytes.Buffer
+	for _, item := range history {
+		line, err := json.Marshal(item)
+		if err != nil {
+			continue
+		}
+		b.Write(line)
+		b.WriteByte('\n')
+	}
+	return atomicfs.WriteFile(j.path(autoHistoryFile), b.Bytes(), 0o600)
+}
+
+func (j Journal) readAutoHistory() ([]AutoResult, error) {
+	data, err := os.ReadFile(j.path(autoHistoryFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var items []AutoResult
+	sc := bufio.NewScanner(bytes.NewReader(data))
+	sc.Buffer(make([]byte, 64<<10), 1<<20)
+	for sc.Scan() {
+		var r AutoResult
+		if json.Unmarshal(sc.Bytes(), &r) == nil && !r.Time.IsZero() {
+			items = append(items, r)
+		}
+	}
+	return items, nil
+}
+
+// AutoHistory returns up to the last limit automatic update outcomes in
+// chronological order (all when limit <= 0). When no history file exists yet
+// it falls back to the single auto.json record if present.
+func (j Journal) AutoHistory(limit int) ([]AutoResult, error) {
+	items, err := j.readAutoHistory()
+	if err != nil {
+		return nil, err
+	}
+	if len(items) == 0 {
+		if last := j.LoadAuto(); last != nil {
+			items = []AutoResult{*last}
+		}
+	}
+	if limit > 0 && len(items) > limit {
+		items = items[len(items)-limit:]
+	}
+	return items, nil
+}
+
+// LogTail returns the tail of auto.log bounded by maxLines and maxBytes.
+func (j Journal) LogTail(maxLines, maxBytes int) string {
+	data, err := os.ReadFile(j.LogPath())
+	if err != nil || len(data) == 0 {
+		return ""
+	}
+	if maxBytes > 0 && len(data) > maxBytes {
+		data = data[len(data)-maxBytes:]
+		if idx := bytes.IndexByte(data, '\n'); idx >= 0 && idx+1 < len(data) {
+			data = data[idx+1:]
+		}
+	}
+	lines := bytes.Split(bytes.TrimRight(data, "\n"), []byte("\n"))
+	if maxLines > 0 && len(lines) > maxLines {
+		lines = lines[len(lines)-maxLines:]
+	}
+	return string(bytes.Join(lines, []byte("\n")))
 }
 
 // LoadAuto returns the last automatic update outcome, nil when none ran.

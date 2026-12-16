@@ -7,6 +7,22 @@ RepoWiki is pre-1.0: minor versions may change behavior and on-disk formats.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-16
+
+### Added
+
+- **Antigravity (`agy`) streaming JSONL executor (`agy-json`)**: built-in `agy` preset now uses `--input-format stream-json --output-format stream-json` with stdin prompt encoding (`encodeAGYStreamInput`) and incremental parsing of step deltas, model info, thinking tokens, and prompt cache usage in `agentStreamParser`.
+- **Custom generation instructions (`--prompt` / `--prompt-file`)**: operator guidance (up to 16 KiB) for `generate` and `update`, propagated into both progressive catalog planning (`PlanProgressiveCatalog`) and entry writing (`SystemPromptWithCustom`) and hashed into `promptCacheKey`.
+- **Hook trigger history and manual trigger (`rwiki hooks trigger`)**: persistent bounded auto-update run history (`Journal.AutoHistory`), `auto.log` tail reader (`Journal.LogTail`), richer hook trigger attribution, and an explicit `rwiki hooks trigger` command for UIs and operators.
+- **Fast interactive reads (`rwiki read --no-drift`)**: verifies entry freshness against cited sources (`Checker.CheckSources` / `Engine.FreshnessSources`) without performing a full-repository scope drift scan on every read.
+- **Zero-click GitHub Pages static wiki publisher & GitHub Wiki Actions workflow**: added `scripts/publish-github-pages.mjs` (renders `.rwiki/knowledge/` into a self-contained static Wiki with collapsible tree navigation, `Cmd/Ctrl+K` search, dark/light theme, Mermaid, and line-level GitHub citations, pushes `gh-pages`, and enables GitHub Pages via `gh api`) and `.github/workflows/sync-wiki.yml`.
+
+### Changed
+
+- **Faster repository scanning and ignore policy evaluation (`internal/fsx`)**: cached ancestor directory evaluations in `ignoreEngine.evalDirCached`, skipped unused explanation notes on hot paths, and reused the active parent `*os.Root` handle in `Root.Files` across sorted candidates.
+- **Reliable detached hook execution (`internal/cli/commands_hooks.go`)**: augmented `PATH` with common user bin directories when spawning detached auto-update subprocesses so agent CLIs remain discoverable under minimal Git hook environments.
+- Refreshed RepoWiki's self-hosted `.rwiki/knowledge/` entries (`overview`, `cli-commands/cli-generation-commands`, `generation-and-llm/unified-executor-profiles`).
+
 ## [0.2.0] - 2026-12-04
 
 ### Added
@@ -179,5 +195,7 @@ First public release of RepoWiki.
   safety, guards `ReadLog` against `nil` panics while failing closed on
   missing read logs, and fixes the legacy `rwiki workspace init` hint.
 
-[Unreleased]: https://github.com/edynasty/RepoWiki/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/edynasty/RepoWiki/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/edynasty/RepoWiki/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/edynasty/RepoWiki/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/edynasty/RepoWiki/releases/tag/v0.1.0

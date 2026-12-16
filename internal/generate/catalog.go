@@ -24,12 +24,13 @@ const (
 
 // CatalogPlanOptions controls progressive multi-level Wiki catalog planning.
 type CatalogPlanOptions struct {
-	MaxDepth    int
-	MaxEntries  int
-	Concurrency int
-	Language    string
-	Commit      string
-	CacheKey    string
+	MaxDepth     int
+	MaxEntries   int
+	Concurrency  int
+	Language     string
+	Commit       string
+	CacheKey     string
+	CustomPrompt string
 }
 
 type rawCatalogNode struct {
@@ -93,7 +94,7 @@ func PlanProgressiveCatalog(
 	}
 
 	repoDigest := buildRepoDigest(eng.Root, files, base)
-	sysPrompt := buildCatalogSystemPrompt(lang, eng.P.Name(), repoDigest)
+	sysPrompt := buildCatalogSystemPrompt(lang, eng.P.Name(), repoDigest, opts.CustomPrompt)
 	cacheKey := opts.CacheKey
 	if cacheKey != "" {
 		cacheKey += ":catalog"
@@ -398,7 +399,7 @@ func scopeStats(files []plan.File, scopes []string) (codeFiles int, subdirs int)
 	return codeFiles, len(dirs)
 }
 
-func buildCatalogSystemPrompt(lang, projectName, repoDigest string) string {
+func buildCatalogSystemPrompt(lang, projectName, repoDigest, customPrompt string) string {
 	var b strings.Builder
 	b.WriteString("You are the RepoWiki Hierarchical Catalog Architect.\n")
 	b.WriteString("Your job is to design a clean, developer-friendly, multi-level documentation catalog (similar to Qoder Repo Wiki) for the repository below.\n")
@@ -412,6 +413,11 @@ func buildCatalogSystemPrompt(lang, projectName, repoDigest string) string {
 	b.WriteString("6. `read` lists 3-8 real, high-signal source/config/README file paths (avoid giant SQL dumps or generated assets).\n")
 	b.WriteString("7. `brief` is a focused 2-4 sentence writing prompt telling the doc writer exactly what mechanisms, flows, APIs, and configs to cover.\n")
 	b.WriteString("8. Set `expandable: true` ONLY when a chapter covers a substantial subsystem with multiple distinct sub-modules/packages that deserve child pages.\n\n")
+	if c := strings.TrimSpace(customPrompt); c != "" {
+		b.WriteString("ADDITIONAL USER GENERATION INSTRUCTIONS (prioritize these when choosing chapters, depth, emphasis, and briefs while keeping strict JSON output):\n")
+		b.WriteString(c)
+		b.WriteString("\n\n")
+	}
 	b.WriteString("REPOSITORY: " + projectName + "\n")
 	b.WriteString(repoDigest)
 	return b.String()

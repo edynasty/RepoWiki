@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/bmatcuk/doublestar/v4"
 )
@@ -148,14 +149,29 @@ type ignoreRule struct {
 	order       int    // secondary order within same tier/depth
 }
 
+type dirCacheKey struct {
+	dir     string
+	tracked bool
+}
+
+type dirEvalResult struct {
+	excluded bool
+	reason   string
+	matched  *RuleMatch
+}
+
 type ignoreEngine struct {
 	rules          []ignoreRule // sorted in ascending evaluation order (last match wins)
+	nonGitRules    []ignoreRule // subset of rules where !tier.isGitOnlyTier()
 	activeSources  []string
 	refusedSources []RefusedIgnoreSource
 	inGit          bool
 	tracked        map[string]bool
 	trackedDirs    map[string]bool // ancestor dirs containing at least one tracked file
 	hasNegations   bool
+
+	dirCacheMu sync.RWMutex
+	dirCache   map[dirCacheKey]dirEvalResult
 }
 
 type autoIgnoreSpec struct {
@@ -453,6 +469,13 @@ func buildIgnoreEngine(p *Policy, opts IgnoreOptions) *ignoreEngine {
 		}
 		return a.line < b.line
 	})
+
+	for _, r := range eng.rules {
+		if !r.tier.isGitOnlyTier() {
+			eng.nonGitRules = append(eng.nonGitRules, r)
+		}
+	}
+	eng.dirCache = make(map[dirCacheKey]dirEvalResult, 64)
 
 	return eng
 }
@@ -802,14 +825,16 @@ func (r ignoreRule) toMatch() *RuleMatch {
 //     do not exclude the file; RepoWiki knowledge tiers (ignore_file,
 //     dot_ignore, rgignore, repowikiignore, rwikiignore, configured) and built-in
 //     generated dirs still apply.
-func (e *ignoreEngine) evaluate(rel string, isDir bool, p *Policy) (excluded bool, reason string, matched *RuleMatch, parentExcluded string, note string) {
+func (e *ignoreEngine) evaluate(rel string, isDir bool, p *Policy, wantNote bool) (excluded bool, reason string, matched *RuleMatch, parentExcluded string, note string) {
 	tracked := e != nil && e.inGit && !isDir && e.tracked[rel]
 
 	// Step 1: Check ancestor directories (shallowest -> deepest).
-	segs := strings.Split(rel, "/")
-	for i := 1; i < len(segs); i++ {
-		anc := strings.Join(segs[:i], "/")
-		ancExcl, ancReason, ancMatch := e.evalSingle(anc, true, tracked, p)
+	for i := 0; i < len(rel); i++ {
+		if rel[i] != '/' {
+			continue
+		}
+		anc := rel[:i]
+		ancExcl, ancReason, ancMatch := e.evalDirCached(anc, tracked, p)
 		if ancExcl {
 			// Backward compatibility: config include ("vendor/**") re-admits
 			// files inside a Tier 1 DefaultGeneratedDirs directory.
@@ -824,13 +849,17 @@ func (e *ignoreEngine) evaluate(rel string, isDir bool, p *Policy) (excluded boo
 					continue
 				}
 			}
-			return true, ancReason, ancMatch, anc, fmt.Sprintf("parent directory %s is excluded", anc)
+			var parentNote string
+			if wantNote {
+				parentNote = fmt.Sprintf("parent directory %s is excluded", anc)
+			}
+			return true, ancReason, ancMatch, anc, parentNote
 		}
 	}
 
 	// Step 2: Evaluate the path itself.
 	excl, rsn, m := e.evalSingle(rel, isDir, tracked, p)
-	if !excl && tracked && e != nil {
+	if wantNote && !excl && tracked && e != nil {
 		// Record an informative note when a tracked file matches a .gitignore
 		// rule but stays readable because Git tracks it.
 		if gm := e.lastGitIgnoreMatch(rel, isDir); gm != nil && !gm.Negated {
@@ -838,6 +867,24 @@ func (e *ignoreEngine) evaluate(rel string, isDir bool, p *Policy) (excluded boo
 		}
 	}
 	return excl, rsn, m, "", note
+}
+
+func (e *ignoreEngine) evalDirCached(anc string, tracked bool, p *Policy) (bool, string, *RuleMatch) {
+	if e == nil || e.dirCache == nil {
+		return e.evalSingle(anc, true, tracked, p)
+	}
+	key := dirCacheKey{dir: anc, tracked: tracked}
+	e.dirCacheMu.RLock()
+	cached, ok := e.dirCache[key]
+	e.dirCacheMu.RUnlock()
+	if ok {
+		return cached.excluded, cached.reason, cached.matched
+	}
+	excl, rsn, m := e.evalSingle(anc, true, tracked, p)
+	e.dirCacheMu.Lock()
+	e.dirCache[key] = dirEvalResult{excluded: excl, reason: rsn, matched: m}
+	e.dirCacheMu.Unlock()
+	return excl, rsn, m
 }
 
 func (e *ignoreEngine) evalSingle(rel string, isDir bool, tracked bool, p *Policy) (excluded bool, reason string, matched *RuleMatch) {
@@ -863,10 +910,12 @@ func (e *ignoreEngine) evalSingle(rel string, isDir bool, tracked bool, p *Polic
 
 	// Evaluate compiled rules in ascending tier/depth/line order: last match wins.
 	if e != nil {
-		for _, r := range e.rules {
-			if tracked && r.tier.isGitOnlyTier() {
-				continue
-			}
+		rules := e.rules
+		if tracked {
+			rules = e.nonGitRules
+		}
+		for i := range rules {
+			r := &rules[i]
 			if !r.matches(rel, isDir) {
 				continue
 			}

@@ -42,7 +42,11 @@ type runFlags struct {
 	contextTokens                    int
 	maxReadLines                     int
 	maxToolBytes                     int
+	prompt                           string
+	promptFile                       string
 }
+
+const maxCustomPromptBytes = 16 << 10
 
 func addRunFlags(f *flags) func() runFlags {
 	executor := f.String("executor", "", "named executor profile from config, 'codex' (recommended default), agent:<name> (native CLI defaults), or legacy 'model'; default from user configuration")
@@ -63,11 +67,14 @@ func addRunFlags(f *flags) func() runFlags {
 	contextTokens := f.Int("context-tokens", 0, "context window budget in tokens (0 = profile/default 64000; controls Direct API epoch reset & omp compaction threshold)")
 	maxReadLines := f.Int("max-read-lines", 0, "cap lines returned per file read call to limit new input and keep prompt cache hit rate high (0 = profile/default)")
 	maxToolBytes := f.Int("max-tool-bytes", 0, "cap bytes returned per tool call (0 = profile/default; per-turn batch capped at 2x)")
+	prompt := f.String("prompt", "", "additional operator instructions for catalog planning and entry generation")
+	promptFile := f.String("prompt-file", "", "path to a UTF-8 file containing additional operator instructions for catalog planning and entry generation")
 	return func() runFlags {
 		return runFlags{executor: *executor, model: *model, reasoningEffort: *effort, maxRequests: *requests, maxTokens: *tokens,
 			only: *only, maxTasks: *tasks, concurrency: *concurrency, outputMode: *outMode, strategy: *strategy, dryRun: *dryRun,
 			overviewFirst: *overviewFirst, progressiveCatalog: *progressiveCatalog, catalogDepth: *catalogDepth, replanCatalog: *replanCatalog,
-			contextTokens: *contextTokens, maxReadLines: *maxReadLines, maxToolBytes: *maxToolBytes}
+			contextTokens: *contextTokens, maxReadLines: *maxReadLines, maxToolBytes: *maxToolBytes,
+			prompt: *prompt, promptFile: *promptFile}
 	}
 }
 
@@ -128,12 +135,17 @@ func runTasks(ctx context.Context, env *Env, op string, actions map[string]bool,
 	default:
 		return usagef("--strategy: unsupported strategy %q (want prefix-affinity, module-group, or independent)", rf.strategy)
 	}
+	customPrompt, err := resolveCustomPrompt(rf.prompt, rf.promptFile)
+	if err != nil {
+		return err
+	}
 	o := generate.Options{
 		Operation: op, Actions: actions, Only: rf.only, MaxTasks: rf.maxTasks,
 		Concurrency: rf.concurrency, Strategy: strategy, DryRun: rf.dryRun,
 		OverviewFirst: rf.overviewFirst, ProgressiveCatalog: rf.progressiveCatalog,
 		CatalogMaxDepth: rf.catalogDepth, ReplanCatalog: rf.replanCatalog,
 		ContextTokens: rf.contextTokens, MaxReadLines: rf.maxReadLines, MaxToolBytes: rf.maxToolBytes,
+		CustomPrompt:   customPrompt,
 		PriceOverrides: cfg.Pricing,
 	}
 	if o.Concurrency == 0 {
@@ -688,3 +700,32 @@ func limitText(conf, def int) string {
 }
 
 var lookPath = exec.LookPath
+
+func resolveCustomPrompt(inline, filePath string) (string, error) {
+	inline = strings.TrimSpace(inline)
+	filePath = strings.TrimSpace(filePath)
+	if inline != "" && filePath != "" {
+		return "", usagef("--prompt and --prompt-file cannot both be set")
+	}
+	if filePath != "" {
+		info, err := os.Stat(filePath)
+		if err != nil {
+			return "", fmt.Errorf("--prompt-file: %w", err)
+		}
+		if info.IsDir() {
+			return "", usagef("--prompt-file: %s is a directory", filePath)
+		}
+		if info.Size() > maxCustomPromptBytes {
+			return "", usagef("--prompt-file: file exceeds %d bytes", maxCustomPromptBytes)
+		}
+		data, err := os.ReadFile(filePath)
+		if err != nil {
+			return "", fmt.Errorf("--prompt-file: %w", err)
+		}
+		inline = strings.TrimSpace(string(data))
+	}
+	if len(inline) > maxCustomPromptBytes {
+		return "", usagef("--prompt exceeds %d bytes", maxCustomPromptBytes)
+	}
+	return inline, nil
+}

@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/edynasty/RepoWiki/internal/engine"
@@ -97,13 +99,95 @@ func cmdHooks(ctx context.Context, env *Env, args []string) error {
 		if st, err = hooks.Inspect(ctx, eng.P.Git); err != nil {
 			return err
 		}
+	case "trigger":
+		if err := eng.P.Require(); err != nil {
+			return err
+		}
+		if st, err = hooks.Inspect(ctx, eng.P.Git); err != nil {
+			return err
+		}
+		if !hooks.AutoUpdateConfigured(ctx, eng.P.Git) {
+			return &engine.Error{
+				Code: engine.CodeInvalidInput,
+				Msg:  "auto-update is not enabled for this repository",
+				Hint: "run 'rwiki hooks install --mode auto' first to authorize background updates",
+			}
+		}
+		cfg, cfgPath, err := loadUserConfig()
+		if err != nil {
+			return err
+		}
+		if cfg.EffectiveDefault() == "" {
+			return &engine.Error{
+				Code: engine.CodeNoExecutor,
+				Msg:  "auto-update trigger needs a default executor",
+				Hint: "set 'default_executor' in " + cfgPath,
+			}
+		}
+		j := hooks.Journal{Dir: eng.P.StateDir()}
+		ev := hooks.Event{
+			Event:  "manual-trigger",
+			Head:   eng.P.Git.Head(ctx),
+			Branch: eng.P.Git.Branch(ctx),
+			Detail: "manual-" + time.Now().UTC().Format("150405.000"),
+		}
+		recorded, _, err := j.Record(ev)
+		if err != nil {
+			return err
+		}
+		alreadyRunning := autoRunning(j)
+		triggered := false
+		if !alreadyRunning {
+			spawnAutoWithDelay(env, eng.P.Root, "500ms")
+			triggered = true
+		}
+		pending, _, _ := j.Pending()
+		events, _ := j.Events(50)
+		autoHist, _ := j.AutoHistory(30)
+		sum := hooks.Summarize(st, rel, j)
+		out := map[string]any{
+			"action":               "trigger",
+			"triggered":            triggered,
+			"alreadyRunning":       alreadyRunning,
+			"event":                recorded,
+			"hooks":                st,
+			"summary":              sum,
+			"pendingEvents":        len(pending),
+			"autoRunning":          alreadyRunning || triggered,
+			"autoUpdateConfigured": true,
+			"stateDir":             eng.P.StateDir(),
+			"events":               events,
+			"autoHistory":          autoHist,
+			"logTail":              j.LogTail(80, 24<<10),
+		}
+		output(env, out, func(w io.Writer) {
+			if alreadyRunning {
+				fmt.Fprintln(w, "Recorded manual-trigger event; an automatic updater is already running and will pick it up.")
+			} else {
+				fmt.Fprintf(w, "Triggered detached automatic update (log: %s).\n", j.LogPath())
+			}
+		})
+		return nil
 	default:
-		return usagef("hooks: want install, uninstall or status, got %q", pos[0])
+		return usagef("hooks: want install, uninstall, status or trigger, got %q", pos[0])
 	}
 	j := hooks.Journal{Dir: eng.P.StateDir()}
 	pending, _, _ := j.Pending()
+	events, _ := j.Events(50)
+	autoHist, _ := j.AutoHistory(30)
 	sum := hooks.Summarize(st, rel, j)
-	out := map[string]any{"action": pos[0], "hooks": st, "summary": sum, "pendingEvents": len(pending)}
+	out := map[string]any{
+		"action":               pos[0],
+		"hooks":                st,
+		"summary":              sum,
+		"pendingEvents":        len(pending),
+		"autoRunning":          autoRunning(j),
+		"autoUpdateConfigured": hooks.AutoUpdateConfigured(ctx, eng.P.Git),
+		"stateDir":             eng.P.StateDir(),
+		"events":               events,
+		"autoHistory":          autoHist,
+		"logTail":              j.LogTail(80, 24<<10),
+	}
 	output(env, out, func(w io.Writer) {
 		fmt.Fprintf(w, "hooks directory: %s\n", st.Dir)
 		for _, h := range st.Hooks {
@@ -292,6 +376,10 @@ func autoRunning(j hooks.Journal) bool {
 }
 
 func spawnAuto(env *Env, root string) {
+	spawnAutoWithDelay(env, root, "")
+}
+
+func spawnAutoWithDelay(env *Env, root, delayOverride string) {
 	self, err := os.Executable()
 	if err != nil {
 		return
@@ -301,7 +389,11 @@ func spawnAuto(env *Env, root string) {
 		return
 	}
 	j := hooks.Journal{Dir: p.StateDir()}
-	if err := hooks.Spawn(self, []string{"hook", "auto-update", "--project", root}, autoEnviron(os.Environ()), root, j.LogPath()); err != nil {
+	childEnv := augmentEnvPath(autoEnviron(os.Environ()))
+	if delayOverride != "" && os.Getenv(envAutoDelay) == "" {
+		childEnv = append(childEnv, envAutoDelay+"="+delayOverride)
+	}
+	if err := hooks.Spawn(self, []string{"hook", "auto-update", "--project", root}, childEnv, root, j.LogPath()); err != nil {
 		fmt.Fprintln(env.Stderr, "rwiki hook:", err)
 	}
 }
@@ -311,6 +403,71 @@ func spawnAuto(env *Env, root string) {
 // inside it resolve the wrong work tree and ignore the top-level .gitignore.
 func autoEnviron(base []string) []string {
 	return append(gitx.StripLocation(base), envHookActive+"=1")
+}
+
+// augmentEnvPath appends common user bin directories to PATH so detached
+// updates spawned by GUI Git clients still find agent CLIs (omp, agy, codex,
+// claude, etc.).
+func augmentEnvPath(env []string) []string {
+	extraDirs := commonUserBinDirs()
+	if len(extraDirs) == 0 {
+		return env
+	}
+	out := make([]string, len(env))
+	copy(out, env)
+	foundPath := false
+	for i, kv := range out {
+		if strings.HasPrefix(kv, "PATH=") {
+			out[i] = "PATH=" + augmentPath(strings.TrimPrefix(kv, "PATH="), extraDirs)
+			foundPath = true
+			break
+		}
+	}
+	if !foundPath {
+		out = append(out, "PATH="+strings.Join(extraDirs, string(os.PathListSeparator)))
+	}
+	return out
+}
+
+func commonUserBinDirs() []string {
+	var dirs []string
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		dirs = append(dirs,
+			filepath.Join(home, ".local", "bin"),
+			filepath.Join(home, "go", "bin"),
+			filepath.Join(home, ".bun", "bin"),
+			filepath.Join(home, ".cargo", "bin"),
+		)
+	}
+	dirs = append(dirs, "/opt/homebrew/bin", "/usr/local/bin")
+	var existing []string
+	for _, d := range dirs {
+		if info, err := os.Stat(d); err == nil && info.IsDir() {
+			existing = append(existing, d)
+		}
+	}
+	return existing
+}
+
+func augmentPath(current string, extra []string) string {
+	seen := make(map[string]bool)
+	var parts []string
+	for _, p := range filepath.SplitList(current) {
+		if p == "" {
+			continue
+		}
+		if !seen[p] {
+			seen[p] = true
+			parts = append(parts, p)
+		}
+	}
+	for _, d := range extra {
+		if !seen[d] {
+			seen[d] = true
+			parts = append(parts, d)
+		}
+	}
+	return strings.Join(parts, string(os.PathListSeparator))
 }
 
 // autoUpdate is the detached updater started by auto-mode hooks. It waits a
@@ -367,7 +524,12 @@ func autoUpdate(ctx context.Context, env *Env, roots []string) error {
 			break
 		}
 		lastSeen = j.LastSeq()
-		res := runAutoOnce(ctx, env, root, lastSeen, j)
+		var triggerEv *hooks.Event
+		if len(pending) > 0 {
+			evCopy := pending[len(pending)-1]
+			triggerEv = &evCopy
+		}
+		res := runAutoOnce(ctx, env, root, lastSeen, triggerEv, j)
 		if err := j.SaveAuto(res); err != nil {
 			return fmt.Errorf("save automatic update result: %w", err)
 		}
@@ -387,11 +549,21 @@ func autoUpdate(ctx context.Context, env *Env, roots []string) error {
 	return nil
 }
 
-func runAutoOnce(ctx context.Context, env *Env, root string, seq int64, j hooks.Journal) hooks.AutoResult {
-	res := hooks.AutoResult{Time: time.Now().UTC()}
+func runAutoOnce(ctx context.Context, env *Env, root string, seq int64, triggerEv *hooks.Event, j hooks.Journal) hooks.AutoResult {
+	start := time.Now()
+	res := hooks.AutoResult{Time: start.UTC()}
+	if triggerEv != nil {
+		res.TriggerEvent = triggerEv.Event
+		res.Head = triggerEv.Head
+		res.Branch = triggerEv.Branch
+	}
+	finish := func() hooks.AutoResult {
+		res.DurationSeconds = math.Round(time.Since(start).Seconds()*10) / 10
+		return res
+	}
 	fail := func(err error) hooks.AutoResult {
 		res.Error = err.Error()
-		return res
+		return finish()
 	}
 	cfg, cfgPath, err := loadUserConfig()
 	if err != nil {
@@ -400,10 +572,17 @@ func runAutoOnce(ctx context.Context, env *Env, root string, seq int64, j hooks.
 	if cfg.EffectiveDefault() == "" {
 		return fail(errors.New("no default executor configured"))
 	}
+	res.Executor = cfg.EffectiveDefault()
 	for wait := 0; ; wait++ {
 		eng, err := engine.Open(ctx, root)
 		if err != nil {
 			return fail(err)
+		}
+		if res.Head == "" {
+			res.Head = headOf(ctx, eng)
+		}
+		if res.Branch == "" && eng.P.Git != nil {
+			res.Branch = eng.P.Git.Branch(ctx)
 		}
 		exec, err := buildExecutor(eng, cfg, cfgPath, runFlags{})
 		if err != nil {
@@ -438,6 +617,25 @@ func runAutoOnce(ctx context.Context, env *Env, root string, seq int64, j hooks.
 			return fail(err)
 		}
 		res.Run, res.Published, res.Failed, res.Stopped = rep.Run, rep.Published, rep.Failed+rep.Rejected, rep.Stopped
+		if rep.Executor != "" {
+			res.Executor = rep.Executor
+		}
+		if rep.ObservedModel != "" {
+			res.Model = rep.ObservedModel
+		} else if rep.RequestedModel != "" {
+			res.Model = rep.RequestedModel
+		}
+		for _, task := range rep.Tasks {
+			if task.Status == "failed" || task.Status == "rejected" {
+				msg := task.ID
+				if task.Error != "" {
+					msg += ": " + task.Error
+				} else if task.ErrorCode != "" {
+					msg += ": " + task.ErrorCode
+				}
+				res.FailedTasks = append(res.FailedTasks, msg)
+			}
+		}
 		res.OK = rep.Failed == 0 && rep.Rejected == 0 && rep.Stopped == ""
 		if res.OK {
 			if err := j.MarkUpdated(seq, headOf(ctx, eng), "auto"); err != nil {
@@ -446,7 +644,7 @@ func runAutoOnce(ctx context.Context, env *Env, root string, seq int64, j hooks.
 			}
 		}
 		eng.Close()
-		return res
+		return finish()
 	}
 }
 

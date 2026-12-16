@@ -49,6 +49,10 @@ type Request struct {
 	// PromptCacheKey is a deterministic hash key for this project's static
 	// prompt prefix family.
 	PromptCacheKey string
+	// CustomPrompt holds optional operator-provided generation instructions
+	// (from trusted CLI flags --prompt / --prompt-file) applied identically
+	// across all tasks in a run.
+	CustomPrompt string
 	// ContextTokens, MaxReadLines, and MaxToolBytes are run-wide constant
 	// input/context budgets (identical across all tasks in a run so static
 	// prompt prefixes remain 100% byte-identical and prompt-cacheable).
@@ -113,6 +117,17 @@ func SystemPrompt() string {
 		entryFormat() + "\n\n" + outputContract
 }
 
+// SystemPromptWithCustom returns SystemPrompt with optional operator-provided
+// generation instructions appended. When custom is blank it returns the exact
+// byte-identical SystemPrompt().
+func SystemPromptWithCustom(custom string) string {
+	c := strings.TrimSpace(custom)
+	if c == "" {
+		return SystemPrompt()
+	}
+	return SystemPrompt() + "\n\nAdditional Generation Instructions (operator guidance for structure, emphasis, and writing style; still obey every citation, validation, and output format rule above):\n" + c
+}
+
 // ProjectContextPrompt renders the stable, task-independent Project Context
 // layer shared across all tasks of a run (project identity, language, active
 // exclusion summary, and deterministic repository overview). No run IDs,
@@ -168,6 +183,12 @@ func AgentStaticPrefix(r *Request) string {
 	b.WriteString(entryFormat())
 	b.WriteString("\n\n")
 	b.WriteString(outputContract)
+	if r != nil {
+		if c := strings.TrimSpace(r.CustomPrompt); c != "" {
+			b.WriteString("\n\nAdditional Generation Instructions (operator guidance for structure, emphasis, and writing style; still obey every citation, validation, and output format rule above):\n")
+			b.WriteString(c)
+		}
+	}
 	if pc := ProjectContextPrompt(r); pc != "" {
 		b.WriteString("\n\n")
 		b.WriteString(pc)

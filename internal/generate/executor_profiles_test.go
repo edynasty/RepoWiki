@@ -294,7 +294,8 @@ func TestBuildAgentSpecCapabilitiesAndNoSilentIgnore(t *testing.T) {
 		}
 	}
 
-	// 2b. Antigravity (agy) supports --model and --effort placed cleanly before "-p", "{prompt}".
+	// 2b. Antigravity (agy) uses stream-json over stdin/stdout (avoiding the 32 KiB
+	// argv prompt limit) and appends --model and --effort when requested.
 	agyNative, err := BuildAgentSpecE(nil, userconfig.ExecutorProfile{
 		Type:   userconfig.ExecutorAgent,
 		Preset: "agy",
@@ -302,9 +303,12 @@ func TestBuildAgentSpecCapabilitiesAndNoSilentIgnore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildAgentSpecE(agy native): %v", err)
 	}
-	for _, forbidden := range []string{"--model", "--effort"} {
+	if agyNative.OutputFormat != "agy-json" {
+		t.Errorf("agy native OutputFormat = %q, want agy-json", agyNative.OutputFormat)
+	}
+	for _, forbidden := range []string{"--model", "--effort", "{prompt}", "-p"} {
 		if slices.Contains(agyNative.Command, forbidden) {
-			t.Errorf("native agy command must not inject %q: %v", forbidden, agyNative.Command)
+			t.Errorf("native agy command must not include %q: %v", forbidden, agyNative.Command)
 		}
 	}
 	agySpec, err := BuildAgentSpecE(nil, userconfig.ExecutorProfile{
@@ -316,13 +320,16 @@ func TestBuildAgentSpecCapabilitiesAndNoSilentIgnore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildAgentSpecE(agy model+effort): %v", err)
 	}
-	for _, want := range []string{"--model", "gemini-4-carbon", "--effort", "low", "-p", "{prompt}"} {
+	if agySpec.OutputFormat != "agy-json" {
+		t.Errorf("agy OutputFormat = %q, want agy-json", agySpec.OutputFormat)
+	}
+	for _, want := range []string{"--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands", "--model", "gemini-4-carbon", "--effort", "low"} {
 		if !slices.Contains(agySpec.Command, want) {
 			t.Errorf("agy spec %v missing %q", agySpec.Command, want)
 		}
 	}
-	if len(agySpec.Command) < 2 || agySpec.Command[len(agySpec.Command)-2] != "-p" || agySpec.Command[len(agySpec.Command)-1] != "{prompt}" {
-		t.Errorf("agy spec %v must keep trailing -p {prompt}", agySpec.Command)
+	if slices.Contains(agySpec.Command, "{prompt}") {
+		t.Errorf("agy spec %v must omit {prompt} so prompts stream over stdin", agySpec.Command)
 	}
 
 	// 3. Unsupported overrides must fail loudly — never silently ignored.
@@ -380,6 +387,87 @@ func TestParseCodexAndOMPTelemetry(t *testing.T) {
 	if !rOMP.Parsed || rOMP.ObservedModel != "combo/deepseek-v4.1-flash" || rOMP.ObservedModelRequests != 2 || rOMP.ObservedToolCalls != 1 ||
 		rOMP.Usage.PromptTokens != 800 || rOMP.Usage.CachedTokens != 300 || rOMP.Usage.CompletionTokens != 100 {
 		t.Fatalf("omp telemetry = %+v", rOMP)
+	}
+
+	agyStream := strings.Join([]string{
+		`{"event":"init","conversation_id":"conv-1","init":{"model":"gemini-4-carbon","cwd":"/tmp"}}`,
+		`{"event":"step_update","step_update":{"conversation_id":"conv-1","step_index":3,"state":"DONE","step_type":"agent_response","usage":{"input_tokens":2000,"output_tokens":70,"thinking_tokens":40,"cache_read_tokens":0,"total_tokens":2070}}}`,
+		`{"event":"step_update","step_update":{"conversation_id":"conv-1","step_index":4,"state":"ACTIVE","step_type":"tool","tool_name":"read_file"}}`,
+		`{"event":"step_update","step_update":{"conversation_id":"conv-1","step_index":4,"state":"DONE","step_type":"tool","tool_name":"read_file"}}`,
+		`{"event":"step_update","step_update":{"conversation_id":"conv-1","step_index":5,"state":"ACTIVE","step_type":"agent_response","text_delta":"final "}}`,
+		`{"event":"step_update","step_update":{"conversation_id":"conv-1","step_index":5,"state":"DONE","step_type":"agent_response","text_delta":"answer\n","usage":{"input_tokens":200,"output_tokens":50,"thinking_tokens":10,"cache_read_tokens":1800,"total_tokens":250}}}`,
+		`{"event":"step_update","step_update":{"conversation_id":"conv-1","step_index":5,"state":"DONE","step_type":"agent_response","usage":{"input_tokens":200,"output_tokens":50,"thinking_tokens":10,"cache_read_tokens":1800,"total_tokens":250}}}`,
+		`{"event":"result","result":{"conversation_id":"conv-1","status":"SUCCESS","response":"final answer\n","num_turns":1,"usage":{"input_tokens":2200,"output_tokens":120,"thinking_tokens":50,"cache_read_tokens":1800,"total_tokens":2320}}}`,
+	}, "\n")
+	rAGY := parseAgentOutputDetail("agy-json", []byte(agyStream))
+	if !rAGY.Parsed || rAGY.ObservedModel != "gemini-4-carbon" || rAGY.SessionID != "conv-1" ||
+		rAGY.ObservedModelRequests != 2 || rAGY.ObservedToolCalls != 1 || rAGY.Text != "final answer" ||
+		rAGY.Usage.PromptTokens != 4000 || rAGY.Usage.CachedTokens != 1800 || rAGY.Usage.CompletionTokens != 120 ||
+		rAGY.Usage.ReasoningTokens != 50 || !rAGY.Usage.CacheMeasured || rAGY.UsagePartial {
+		t.Fatalf("agy telemetry = %+v", rAGY)
+	}
+}
+
+func TestAgentExecutorAGYStreamJSONLargePrompt(t *testing.T) {
+	if _, err := os.Stat("/bin/sh"); err != nil {
+		t.Skip("requires /bin/sh fixture")
+	}
+	dir := t.TempDir()
+	stdinDump := filepath.Join(dir, "stdin.json")
+	script := filepath.Join(dir, "fake-agy.sh")
+	body := `#!/bin/sh
+set -eu
+cat > "$1"
+printf '%s\n' \
+  '{"event":"init","conversation_id":"conv-big","init":{"model":"gemini-4-neon"}}' \
+  '{"event":"step_update","step_update":{"conversation_id":"conv-big","step_index":3,"state":"DONE","step_type":"tool","tool_name":"view_file"}}' \
+  '{"event":"step_update","step_update":{"conversation_id":"conv-big","step_index":4,"state":"DONE","step_type":"agent_response","text_delta":"ok\n","usage":{"input_tokens":500,"output_tokens":30,"thinking_tokens":12,"cache_read_tokens":1500,"total_tokens":530}}}' \
+  '{"event":"result","result":{"conversation_id":"conv-big","status":"SUCCESS","response":"large prompt accepted\n","num_turns":1,"usage":{"input_tokens":500,"output_tokens":30,"thinking_tokens":12,"cache_read_tokens":1500,"total_tokens":530}}}'
+`
+	if err := os.WriteFile(script, []byte(body), 0700); err != nil {
+		t.Fatal(err)
+	}
+	meter := llm.NewMeter(llm.Budget{})
+	a, err := NewAgentExecutor("agy", userconfig.Agent{
+		Command:      []string{script, stdinDump},
+		OutputFormat: "agy-json",
+	}, dir, meter, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	largePrompt := strings.Repeat("repair-context-line\n", 2100) // ~42 KiB > 32 KiB maxArgvPrompt
+	if len(largePrompt) <= maxArgvPrompt {
+		t.Fatalf("test prompt too small: %d", len(largePrompt))
+	}
+	got, err := a.invoke(context.Background(), largePrompt, nil)
+	if err != nil {
+		t.Fatalf("agy large prompt invoke failed: %v", err)
+	}
+	if got != "large prompt accepted" {
+		t.Fatalf("answer = %q, want %q", got, "large prompt accepted")
+	}
+	rawStdin, err := os.ReadFile(stdinDump)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sent struct {
+		Event   string `json:"event"`
+		Message struct {
+			Content string `json:"content"`
+		} `json:"message"`
+	}
+	if err := json.Unmarshal(rawStdin, &sent); err != nil {
+		t.Fatalf("stdin was not valid stream-json: %v", err)
+	}
+	if sent.Event != "user" || sent.Message.Content != largePrompt {
+		t.Fatalf("stdin payload mismatch: event=%q len=%d want=%d", sent.Event, len(sent.Message.Content), len(largePrompt))
+	}
+	st := meter.Stats()
+	if st.ObservedModelRequests != 1 || st.ToolCalls != 1 || st.PromptTokens != 2000 || st.CachedTokens != 1500 || st.CompletionTokens != 30 || st.ReasoningTokens != 12 {
+		t.Fatalf("meter stats = %+v", st)
+	}
+	if gotModel := a.Meta().ObservedModel; gotModel != "gemini-4-neon" {
+		t.Fatalf("ObservedModel = %q, want gemini-4-neon", gotModel)
 	}
 }
 

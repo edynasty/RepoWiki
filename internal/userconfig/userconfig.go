@@ -155,7 +155,7 @@ type Agent struct {
 	Command        []string          `yaml:"command"`
 	Env            map[string]string `yaml:"env,omitempty"`
 	TimeoutSeconds int               `yaml:"timeout_seconds,omitempty"`
-	// OutputFormat optionally names a known structured stdout parser ("codex-json", "omp-json").
+	// OutputFormat optionally names a known structured stdout parser ("codex-json", "omp-json", "agy-json").
 	OutputFormat string `yaml:"-"`
 }
 

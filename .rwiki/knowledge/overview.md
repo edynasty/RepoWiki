@@ -37,8 +37,8 @@ sources:
     hash: 1520dce62885b8fb
     anchor: e37a70a673ff96c9
   - path: CHANGELOG.md
-    lines: 10-28
-    hash: 0d39fb8b623f8e87
+    lines: 28-46
+    hash: ef35fd18d241d152
     anchor: 22540903a865dd01
   - path: README.md
     lines: 33-47
@@ -51,16 +51,16 @@ sources:
     hash: 1520dce62885b8fb
     anchor: bb4ec1ce0ad027d8
   - path: CHANGELOG.md
-    lines: 19-25
-    hash: 0d39fb8b623f8e87
+    lines: 37-43
+    hash: ef35fd18d241d152
     anchor: 158665ba3d846fb6
   - path: README.md
     lines: 48-51
     hash: 1520dce62885b8fb
     anchor: abd5c0fc96fa01f8
   - path: CHANGELOG.md
-    lines: 26-28
-    hash: 0d39fb8b623f8e87
+    lines: 44-46
+    hash: ef35fd18d241d152
     anchor: ea1b40b47cfb6f38
   - path: README.md
     lines: 52-60
@@ -75,8 +75,8 @@ sources:
     hash: 1520dce62885b8fb
     anchor: bfd8fbc5d2d0e71b
   - path: CHANGELOG.md
-    lines: 33-34
-    hash: 0d39fb8b623f8e87
+    lines: 51-52
+    hash: ef35fd18d241d152
     anchor: f5f8fc880a2473d4
   - path: README.md
     lines: 247-270
@@ -103,7 +103,7 @@ sources:
   - path: docs/ARCHITECTURE.md
     hash: a31be9652d9e3349
   - path: docs/CLI.md
-    hash: c9bfc775684c079e
+    hash: 435a6c8d1220bbd0
 related:
   - architecture
   - modules/cli
@@ -114,9 +114,10 @@ related:
 basis: source
 managed: true
 origin:
-  by: agent
-  commit: 74a64bc739616faacc2c6cbc1d06761edd4a91ff
-  at: "2026-12-04T14:01:45Z"
+  by: agent:paseo-default
+  run: 20261215T083409Z-daddce
+  commit: 0a662cc249b0a4404efca8db2062a54163bfb427
+  at: "2026-12-15T08:34:57Z"
 scope_state:
   files: 269
   hash: 01db309535d983f5
@@ -126,15 +127,15 @@ scope_state:
 
 RepoWiki solves a specific agent problem: coding agents start every session from zero, re-read the same files, and cannot share or reuse what an earlier session or a different agent (Codex, Claude Code, OMP, Cursor, CI) learned (`docs/PRODUCT_VISION.md:8-28`). Its answer is a small local tool that keeps **typed, evidence-linked knowledge next to the code** and serves it in small, verified pieces.
 
-Implementation-wise it is a single static Go binary `rwiki` with no runtime dependencies: no database server, no vector store, no daemon, no MCP server (`README.md:15-31`). The module is `github.com/edynasty/RepoWiki`, Go 1.25.0, with only three external requirements: `go.yaml.in/yaml/v3`, `golang.org/x/sys`, and `github.com/bmatcuk/doublestar/v4` (pure-Go glob matching for the ignore engine; `go.mod:1-10`). No telemetry or network access except to a model endpoint or agent CLI the user explicitly configures (`README.md:190-219`). Apache-2.0 licensed; first public release v0.1.0 (`CHANGELOG.md:10-28`).
+Implementation-wise it is a single static Go binary `rwiki` with no runtime dependencies: no database server, no vector store, no daemon, no MCP server (`README.md:15-31`). The module is `github.com/edynasty/RepoWiki`, Go 1.25.0, with only three external requirements: `go.yaml.in/yaml/v3`, `golang.org/x/sys`, and `github.com/bmatcuk/doublestar/v4` (pure-Go glob matching for the ignore engine; `go.mod:1-10`). No telemetry or network access except to a model endpoint or agent CLI the user explicitly configures (`README.md:190-219`). Apache-2.0 licensed; first public release v0.1.0 (`CHANGELOG.md:28-46`).
 
 ## The core loop
 
 Three mechanisms make the knowledge reusable and trustworthy:
 
 - **Typed, evidence-linked entries.** Knowledge lives as Markdown files with a YAML header under `.rwiki/knowledge/<id>.md`. Kinds: `overview`, `architecture`, `module`, `interface`, `workflow`, `invariant`, `decision`, `testing`, `troubleshooting`, `lesson`; each entry declares a **basis** (`source`, `documented`, `confirmed`, `inferred`) and citations of the files it rests on (`README.md:33-47`, `docs/KNOWLEDGE_MODEL.md`).
-- **Freshness via content hashes.** Every cited file/line block is hashed at publication; each query compares hashes against the working tree (uncommitted edits included) and reports the entry `fresh`, `stale`, or `unknown` — with no hook, daemon, or index needing to be current. Moved citation blocks are relocated, not flagged stale (`README.md:42-47`, `CHANGELOG.md:19-25`).
-- **Progressive loading.** Agents load in budgeted steps: `overview` (L1 catalog) → `search` (ranked, with `--path`) → `read <id>#<section>` (L3) → `sources <id>` (L4 cited evidence), using an in-memory BM25F index built per process — no embeddings, SQLite, or background service (`README.md:48-51`, `CHANGELOG.md:26-28`).
+- **Freshness via content hashes.** Every cited file/line block is hashed at publication; each query compares hashes against the working tree (uncommitted edits included) and reports the entry `fresh`, `stale`, or `unknown` — with no hook, daemon, or index needing to be current. Moved citation blocks are relocated, not flagged stale (`README.md:42-47`, `CHANGELOG.md:37-43`).
+- **Progressive loading.** Agents load in budgeted steps: `overview` (L1 catalog) → `search` (ranked, with `--path`) → `read <id>#<section>` (L3) → `sources <id>` (L4 cited evidence), using an in-memory BM25F index built per process — no embeddings, SQLite, or background service (`README.md:48-51`, `CHANGELOG.md:44-46`).
 
 Generation is decoupled from the engine: a deterministic planner (`internal/plan`) discovers modules and emits tasks for missing/stale knowledge, then an executor produces entries and `rwiki submit` publishes them atomically. All three executor modes share the same contract: an interactive Skill (zero model config), Agent CLI profiles (`codex`, `omp`, `claude`, custom), or Direct API profiles (`openai-chat` / `openai-responses`, vendor-decoupled; `README.md:52-60`, `IMPLEMENTATION_PLAN.md:39-51`).
 
@@ -152,7 +153,7 @@ From source (Go 1.25+, no C toolchain): `git clone https://github.com/edynasty/R
 
 ## Repository layout
 
-- `cmd/rwiki/` — the CLI entry point; commands live in `internal/cli` (`README.md:77-99`, `CHANGELOG.md:33-34`).
+- `cmd/rwiki/` — the CLI entry point; commands live in `internal/cli` (`README.md:77-99`, `CHANGELOG.md:51-52`).
 - `internal/` — all engine modules: `knowledge` (entry parse/validate/render), `evidence` (hash stamping, freshness), `store`/`atomicfs`/`flock` (atomic multi-entry publication, crash recovery, locking), `plan` (deterministic planner), `generate`/`llm` (executor loop), `fsx` (Universal Ignore Policy Engine), `hooks`, `workspace`, `skillinstall`, `export`, `observe` (`IMPLEMENTATION_PLAN.md:39-51`).
 - `docs/` — `PRODUCT_VISION.md` (the why: principles, users, non-goals), `KNOWLEDGE_MODEL.md`, `ARCHITECTURE.md`, `CLI.md`, `SECURITY_MODEL.md`, ADRs 0001–0010 in `docs/adr/` (`README.md:247-270`).
 - `skills/rwiki/` — the one Agent Skill (`SKILL.md` plus references), embedded into the binary via `skills/embed.go` and installed by `rwiki skills install` (`IMPLEMENTATION_PLAN.md:52-57`).

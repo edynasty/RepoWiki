@@ -48,7 +48,7 @@ func parseAgentOutputDetail(format string, stdout []byte) agentParseResult {
 	return p.Result()
 }
 
-// agentStreamParser incrementally parses codex-json and omp-json JSONL streams,
+// agentStreamParser incrementally parses codex-json, omp-json, and agy-json JSONL streams,
 // carefully distinguishing per-turn delta usage from cumulative snapshots so
 // tokens are never double-counted.
 type agentStreamParser struct {
@@ -56,10 +56,13 @@ type agentStreamParser struct {
 	scope  llm.RequestScope
 	cb     agentStreamCallbacks
 
-	res         agentParseResult
-	answer      strings.Builder
-	lastText    string
-	line        []byte
+	res           agentParseResult
+	answer        strings.Builder
+	lastText      string
+	agyStepIdx    int
+	agyStepActive bool
+	agyStepBuf    strings.Builder
+	line          []byte
 	readBytes   int
 	skipLine    bool
 	streamError string
@@ -181,6 +184,8 @@ func (p *agentStreamParser) FeedLine(raw []byte) {
 		p.feedCodexLine(line)
 	case "omp-json":
 		p.feedOMPLine(line)
+	case "agy-json":
+		p.feedAGYLine(line)
 	}
 }
 
@@ -192,7 +197,7 @@ func (p *agentStreamParser) Result() agentParseResult {
 	switch p.format {
 	case "codex-json":
 		out.Text = strings.TrimSpace(p.answer.String())
-	case "omp-json":
+	case "omp-json", "agy-json":
 		out.Text = strings.TrimSpace(p.lastText)
 	}
 	out.Usage = p.res.Usage
@@ -616,6 +621,167 @@ func (p *agentStreamParser) feedOMPLine(line []byte) {
 	}
 	if ev.Type == "agent_end" {
 		p.emit(observe.Event{Type: observe.EventSessionCompleted, Status: "completed"})
+	}
+}
+
+func (p *agentStreamParser) feedAGYLine(line []byte) {
+	type agyUsage struct {
+		InputTokens     *int `json:"input_tokens"`
+		OutputTokens    *int `json:"output_tokens"`
+		ThinkingTokens  *int `json:"thinking_tokens"`
+		CacheReadTokens *int `json:"cache_read_tokens"`
+		TotalTokens     *int `json:"total_tokens"`
+	}
+	var ev struct {
+		Event          string `json:"event"`
+		ConversationID string `json:"conversation_id"`
+		Init           *struct {
+			Model string `json:"model"`
+		} `json:"init"`
+		StepUpdate *struct {
+			ConversationID string    `json:"conversation_id"`
+			StepIndex      int       `json:"step_index"`
+			State          string    `json:"state"`
+			StepType       string    `json:"step_type"`
+			ToolName       string    `json:"tool_name"`
+			TextDelta      string    `json:"text_delta"`
+			Usage          *agyUsage `json:"usage"`
+		} `json:"step_update"`
+		Result *struct {
+			ConversationID string    `json:"conversation_id"`
+			Status         string    `json:"status"`
+			Response       string    `json:"response"`
+			Error          string    `json:"error"`
+			NumTurns       int       `json:"num_turns"`
+			Usage          *agyUsage `json:"usage"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(line, &ev); err != nil || ev.Event == "" {
+		p.streamProblem("agent_invalid_jsonl")
+		return
+	}
+	p.res.Parsed = true
+	sid := strings.TrimSpace(ev.ConversationID)
+	if sid == "" && ev.StepUpdate != nil {
+		sid = strings.TrimSpace(ev.StepUpdate.ConversationID)
+	}
+	if sid == "" && ev.Result != nil {
+		sid = strings.TrimSpace(ev.Result.ConversationID)
+	}
+	if sid != "" {
+		p.setSession(sid)
+	}
+
+	extractUsage := func(u *agyUsage) (in, cached, write, out, rsn int, cacheMeas, writeReported bool) {
+		if u == nil {
+			return
+		}
+		count := func(n *int) int {
+			if n == nil || *n < 0 {
+				return 0
+			}
+			return *n
+		}
+		uncached := count(u.InputTokens)
+		cached = count(u.CacheReadTokens)
+		in = uncached + cached // agy's input_tokens excludes cache_read_tokens.
+		out = count(u.OutputTokens)
+		rsn = count(u.ThinkingTokens)
+		cacheMeas = u.InputTokens != nil && *u.InputTokens >= 0 && u.CacheReadTokens != nil && *u.CacheReadTokens >= 0
+		if u.InputTokens == nil || u.OutputTokens == nil || *u.InputTokens < 0 || *u.OutputTokens < 0 {
+			p.usagePartial = true
+		}
+		return
+	}
+
+	switch ev.Event {
+	case "init":
+		if ev.Init != nil {
+			p.setObservedModel(ev.Init.Model)
+		}
+		p.emit(observe.Event{Type: observe.EventSessionStarted, Status: "started"})
+	case "step_update":
+		su := ev.StepUpdate
+		if su == nil {
+			return
+		}
+		stepKey := strconv.Itoa(su.StepIndex)
+		switch su.StepType {
+		case "tool":
+			if strings.EqualFold(su.State, "DONE") {
+				if p.duplicate("agy_tool", stepKey) {
+					return
+				}
+				p.res.ObservedToolCalls++
+				toolName := firstNonEmptyStr(observe.SafeLabel(su.ToolName), "agent_tool_call")
+				p.emit(observe.Event{Type: observe.EventToolCompleted, ToolName: toolName, Status: "completed"})
+			}
+		case "agent_response":
+			isDone := strings.EqualFold(su.State, "DONE")
+			isFailed := strings.EqualFold(su.State, "ERROR") || strings.EqualFold(su.State, "FAILED")
+			if isDone && p.duplicate("agy_turn", stepKey) {
+				return
+			}
+			if !p.agyStepActive || p.agyStepIdx != su.StepIndex {
+				p.agyStepBuf.Reset()
+				p.agyStepIdx = su.StepIndex
+				p.agyStepActive = true
+				p.turn(observe.EventAgentTurnStarted)
+			}
+			if su.TextDelta != "" {
+				if p.agyStepBuf.Len()+len(su.TextDelta) > maxAgentOutput {
+					p.streamProblem("agent_answer_limit")
+				} else {
+					p.agyStepBuf.WriteString(su.TextDelta)
+				}
+			}
+			if isDone {
+				if strings.TrimSpace(p.agyStepBuf.String()) != "" {
+					p.lastText = p.agyStepBuf.String()
+				}
+				p.agyStepBuf.Reset()
+				p.agyStepActive = false
+				p.res.ObservedModelRequests++
+				if su.Usage != nil {
+					p.addTurnUsage(extractUsage(su.Usage))
+				} else {
+					p.usagePartial = true
+				}
+				p.turn(observe.EventAgentTurnCompleted)
+				p.emitUsage()
+			} else if isFailed {
+				p.agyStepBuf.Reset()
+				p.agyStepActive = false
+				p.usagePartial = true
+				p.turn(observe.EventAgentTurnFailed)
+			}
+		}
+	case "result":
+		res := ev.Result
+		if res == nil {
+			return
+		}
+		if strings.TrimSpace(res.Response) != "" {
+			if len(res.Response) > maxAgentOutput {
+				p.streamProblem("agent_answer_limit")
+			} else {
+				p.lastText = res.Response
+			}
+		}
+		status := "completed"
+		failed := res.Status != "" && !strings.EqualFold(res.Status, "SUCCESS")
+		if failed {
+			status = "failed"
+			p.usagePartial = true
+		}
+		if res.Usage != nil {
+			in, cached, write, out, rsn, cacheMeas, writeReported := extractUsage(res.Usage)
+			if !failed || in > 0 || out > 0 {
+				p.snapshot(in, cached, write, out, rsn, cacheMeas, writeReported)
+			}
+		}
+		p.emitUsage()
+		p.emit(observe.Event{Type: observe.EventSessionCompleted, Status: status})
 	}
 }
 

@@ -88,7 +88,7 @@ and Windows — amd64 and arm64 — are also attached to
 [GitHub Releases](https://github.com/edynasty/RepoWiki/releases)):
 
 ```bash
-go install github.com/edynasty/RepoWiki/cmd/rwiki@v0.1.0
+go install github.com/edynasty/RepoWiki/cmd/rwiki@v0.3.0
 ```
 
 Then make the skill available to your agents (once per machine):
@@ -221,7 +221,7 @@ Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
 ## Status
 
-First public release (`v0.1.0`).
+Current release: **`v0.3.0`** (see [CHANGELOG.md](CHANGELOG.md) for details).
 What has and has not been verified:
 
 - Unit, integration, CLI end-to-end, multi-process concurrency, crash
@@ -246,8 +246,8 @@ What has and has not been verified:
 
 ## Documentation & Ecosystem
 
-- **Online Wiki:** Browse RepoWiki's self-generated architecture, CLI, and module documentation on the [GitHub Wiki](https://github.com/edynasty/RepoWiki/wiki).
-- **Paseo Plugin:** Browse, search, verify, and generate RepoWiki knowledge inside Paseo with [paseo-plugin-repowiki](https://github.com/edynasty/paseo-plugin-repowiki).
+- **Online Wiki:** Browse RepoWiki's self-generated architecture, CLI, and module documentation on the [GitHub Wiki](https://github.com/edynasty/RepoWiki/wiki), or publish a zero-click static Wiki site to GitHub Pages with [`scripts/publish-github-pages.mjs`](scripts/publish-github-pages.mjs).
+- **Paseo Plugin:** Browse, search, chat with an inline Wiki Assistant, inspect token/cache analytics and trigger history, and publish to GitHub Pages inside Paseo with [paseo-plugin-repowiki](https://github.com/edynasty/paseo-plugin-repowiki).
 
 | Document | Contents |
 |---|---|

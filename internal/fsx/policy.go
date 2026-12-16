@@ -109,6 +109,20 @@ func (p *Policy) RefusedIgnoreSources() []RefusedIgnoreSource {
 // first, ignoring case, and can NEVER be overridden by any ignore negation or
 // include pattern.
 func (p *Policy) Excluded(rel string) (bool, string) {
+	if rel == "" || rel == "." {
+		return false, ""
+	}
+	lower := strings.ToLower(rel)
+	if reason, _, _ := hardLimit(lower); reason != "" {
+		return true, reason
+	}
+	if p != nil && p.ignore != nil {
+		excl, rsn, matched, _, _ := p.ignore.evaluate(rel, false, p, false)
+		if !excl && matched == nil && len(p.Exclude) > 0 && matchAnyFold(p.Exclude, lower) {
+			return true, ReasonConfig
+		}
+		return excl, rsn
+	}
 	ex := p.ExplainPath(rel, false)
 	return !ex.Allowed, ex.Reason
 }
@@ -141,7 +155,7 @@ func (p *Policy) ExplainPath(rel string, isDir bool) PathExplanation {
 
 	// Phase 2: Layered ignore & config rules.
 	if p != nil && p.ignore != nil {
-		excl, rsn, matched, parentExcl, note := p.ignore.evaluate(rel, isDir, p)
+		excl, rsn, matched, parentExcl, note := p.ignore.evaluate(rel, isDir, p, true)
 		out.Allowed = !excl
 		out.Reason = rsn
 		out.MatchedRule = matched

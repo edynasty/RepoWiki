@@ -149,10 +149,19 @@ func TestAgentLedgerReconcilesSessionUsage(t *testing.T) {
 {"type":"message_end","message":{"role":"assistant","id":"one","usage":{"input":10,"cacheRead":60,"cacheWrite":30,"output":5}}}
 {"type":"message_end","message":{"role":"assistant","id":"two","usage":{"input":10,"cacheRead":160,"cacheWrite":30,"output":20,"cumulative":true}}}
 {"type":"agent_end","message":{"role":"assistant","usage":{"input":10,"cacheRead":60,"cacheWrite":30,"output":5,"cumulative":true}}}`},
+		{"agy-json", `{"event":"init","conversation_id":"c1","init":{}}
+{"event":"step_update","step_update":{"conversation_id":"c1","step_index":3,"state":"DONE","step_type":"agent_response","usage":{"input_tokens":40,"cache_read_tokens":60,"output_tokens":5}}}
+{"event":"step_update","step_update":{"conversation_id":"c1","step_index":3,"state":"DONE","step_type":"agent_response","usage":{"input_tokens":40,"cache_read_tokens":60,"output_tokens":5}}}
+{"event":"step_update","step_update":{"conversation_id":"c1","step_index":5,"state":"DONE","step_type":"agent_response","usage":{"input_tokens":0,"cache_read_tokens":100,"output_tokens":15}}}
+{"event":"result","result":{"conversation_id":"c1","status":"SUCCESS","response":"ok","usage":{"input_tokens":40,"cache_read_tokens":160,"output_tokens":20}}}`},
 	} {
 		t.Run(tc.format, func(t *testing.T) {
 			r := parseAgentOutputDetail(tc.format, []byte(tc.stream))
-			if !r.UsageKnown || r.UsagePartial || r.ObservedModelRequests != 2 || r.ObservedModel != "" || r.Usage.PromptTokens != 200 || r.Usage.CachedTokens != 160 || r.Usage.CacheWriteTokens != 30 || r.Usage.CompletionTokens != 20 {
+			wantWrite := 30
+			if tc.format == "agy-json" {
+				wantWrite = 0
+			}
+			if !r.UsageKnown || r.UsagePartial || r.ObservedModelRequests != 2 || r.ObservedModel != "" || r.Usage.PromptTokens != 200 || r.Usage.CachedTokens != 160 || r.Usage.CacheWriteTokens != wantWrite || r.Usage.CompletionTokens != 20 {
 				t.Fatalf("ledger: %+v", r)
 			}
 		})

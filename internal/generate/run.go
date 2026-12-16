@@ -102,6 +102,10 @@ type Options struct {
 	ContextTokens int
 	MaxReadLines  int
 	MaxToolBytes  int
+	// CustomPrompt holds optional operator-provided generation instructions
+	// passed via trusted CLI flags (--prompt / --prompt-file) for catalog
+	// planning and entry writing.
+	CustomPrompt string
 	// Progress receives one line per event (may be nil).
 	Progress func(string)
 }
@@ -289,7 +293,7 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 		if cat == nil && (o.Operation != "update" || o.Actions[plan.ActionCreate]) {
 			if completer, ok := o.Executor.(TextCompleter); ok {
 				if projectFiles, fErr := eng.ProjectFiles(ctx); fErr == nil && len(projectFiles) > 0 {
-					cacheKey := buildPromptCacheKey(eng.P.Root, eng.P.Name(), eng.P.Config.Language, rep.Executor, "catalog")
+					cacheKey := buildPromptCacheKey(eng.P.Root, eng.P.Name(), eng.P.Config.Language, rep.Executor, "catalog", o.CustomPrompt)
 					plannedCat, cErr := PlanProgressiveCatalog(
 						ctx,
 						eng,
@@ -297,11 +301,12 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 						p,
 						completer,
 						CatalogPlanOptions{
-							MaxDepth:    maxDepth,
-							Concurrency: o.Concurrency,
-							Language:    eng.P.Config.Language,
-							Commit:      commitShort,
-							CacheKey:    cacheKey,
+							MaxDepth:     maxDepth,
+							Concurrency:  o.Concurrency,
+							Language:     eng.P.Config.Language,
+							Commit:       commitShort,
+							CacheKey:     cacheKey,
+							CustomPrompt: o.CustomPrompt,
 						},
 						func(depth int, message string, nodes []observe.CatalogNode) {
 							progSnap.Stage = observe.StageCatalogPlanning
@@ -545,7 +550,7 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 		obsStore:       obsStore,
 		prog:           progSnap,
 	}
-	r.promptCacheKey = buildPromptCacheKey(eng.P.Root, eng.P.Name(), eng.P.Config.Language, rep.Executor, r.projectContext)
+	r.promptCacheKey = buildPromptCacheKey(eng.P.Root, eng.P.Name(), eng.P.Config.Language, rep.Executor, r.projectContext, o.CustomPrompt)
 	if oa, ok := o.Executor.(ObserverAware); ok {
 		oa.SetObserver(bus)
 		defer oa.SetObserver(nil)
@@ -1070,6 +1075,7 @@ func (r *runner) prepare(ctx context.Context, t plan.Task) (*Request, string, ma
 		IgnoreSummary:  e.Root.Policy.PromptSummary(),
 		ProjectContext: r.projectContext,
 		PromptCacheKey: r.promptCacheKey,
+		CustomPrompt:   r.o.CustomPrompt,
 		ContextTokens:  r.o.ContextTokens,
 		MaxReadLines:   r.o.MaxReadLines,
 		MaxToolBytes:   r.o.MaxToolBytes,
@@ -1362,8 +1368,14 @@ func buildStableProjectContext(p *plan.Result) string {
 
 // buildPromptCacheKey hashes the deterministic static prefix identity into a
 // compact, provider-safe cache bucket key (never contains secrets or paths).
-func buildPromptCacheKey(root, projectName, language, executor, projectCtx string) string {
-	identity, _ := json.Marshal([]string{llm.PromptContractVersion, root, projectName, language, executor, projectCtx})
+func buildPromptCacheKey(root, projectName, language, executor, projectCtx string, extra ...string) string {
+	parts := []string{llm.PromptContractVersion, root, projectName, language, executor, projectCtx}
+	for _, s := range extra {
+		if c := strings.TrimSpace(s); c != "" {
+			parts = append(parts, c)
+		}
+	}
+	identity, _ := json.Marshal(parts)
 	sum := sha256.Sum256(identity)
 	return "rwiki-" + hex.EncodeToString(sum[:24])
 }
