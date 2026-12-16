@@ -813,6 +813,9 @@ func TestAgentPromptTooLargeForArgv(t *testing.T) {
 }
 
 func TestOmpSupportsPromptFileForLargePrompts(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell stub requires Unix")
+	}
 	testenv.Isolate(t)
 	e := testenv.Open(t, sampleProject(t))
 	m := llm.NewMeter(llm.Budget{})

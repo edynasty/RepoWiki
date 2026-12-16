@@ -7,6 +7,15 @@ RepoWiki is pre-1.0: minor versions may change behavior and on-disk formats.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-16
+
+### Fixed
+
+- **Detached git worktree isolation for `rwiki hook auto-update`**: background hook updates now check out the target `HEAD` into a temporary detached linked worktree (`internal/gitx/worktree.go`, `internal/cli/commands_hooks.go`) while continuing to read/publish `.rwiki/knowledge/` and run state in the canonical project. Concurrent developer edits, formatting, or follow-up commits in the main worktree no longer trigger false `agent_tree_modified` failures, while unauthorized agent writes inside either tree remain strictly detected.
+- **No 3M default token cap for external Agent CLIs (`internal/cli/commands_generate.go`)**: `budgetFrom` no longer imposes the 3,000,000-token Direct API safety ceiling on `type: agent` executors (whose cumulative multi-turn `input_tokens` include prompt-cache reads) unless `max_tokens` is explicitly configured; `max_requests` (default 300) and Direct API's 3M default remain unchanged.
+- **Coalesced catch-up after task-level hook failures (`internal/cli/commands_hooks.go`)**: `autoUpdate` now continues to process newer git hook events recorded during a round that encountered task failures (capped at 5 rounds), stopping immediately only when no newer event arrived or on fatal config/executor errors.
+- **CI / Windows test hygiene**: `gofmt` fixes in `internal/engine/retrieve.go` and `internal/generate/agent_output.go`, and skip POSIX shell stub `TestOmpSupportsPromptFileForLargePrompts` on Windows.
+
 ## [0.3.0] - 2026-12-16
 
 ### Added
