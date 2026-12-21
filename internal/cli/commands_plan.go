@@ -4,11 +4,21 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/edynasty/RepoWiki/internal/engine"
+	"github.com/edynasty/RepoWiki/internal/generate"
+	"github.com/edynasty/RepoWiki/internal/observe"
+	"github.com/edynasty/RepoWiki/internal/plan"
 )
+
+type planCommandOutput struct {
+	*plan.Result
+	HasProgressiveCatalog bool                  `json:"has_progressive_catalog,omitempty"`
+	CatalogDrift          *observe.CatalogDrift `json:"catalog_drift,omitempty"`
+}
 
 func cmdPlan(ctx context.Context, env *Env, args []string) error {
 	f := newFlags("plan", 0, 0)
@@ -25,7 +35,16 @@ func cmdPlan(ctx context.Context, env *Env, args []string) error {
 	if err != nil {
 		return err
 	}
-	output(env, res, func(w io.Writer) {
+	outPayload := planCommandOutput{Result: res}
+	st := observe.NewWorktreeStore(eng.P.Home, filepath.Base(eng.P.StateDir()))
+	if cat, catErr := st.ReadCatalog(); catErr == nil && cat != nil && cat.Complete && len(cat.Nodes) > 0 {
+		outPayload.HasProgressiveCatalog = true
+		if files, fErr := eng.ProjectFiles(ctx); fErr == nil {
+			drift := generate.DetectCatalogDrift(cat, files, res)
+			outPayload.CatalogDrift = &drift
+		}
+	}
+	output(env, outPayload, func(w io.Writer) {
 		fmt.Fprintf(w, "knowledge plan: %d tasks; %d modules discovered; module entries cover %d%% of %d code files\n",
 			len(res.Tasks), len(res.Modules), res.Coverage.Percent, res.Coverage.CodeFiles)
 		width := 0
@@ -41,6 +60,10 @@ func cmdPlan(ctx context.Context, env *Env, args []string) error {
 				fmt.Fprintf(w, "  %s (%s)", strings.Join(t.Scope, " "), plural(t.Files, "file"))
 			}
 			fmt.Fprintln(w)
+		}
+		if outPayload.CatalogDrift != nil && outPayload.CatalogDrift.HasChanges() {
+			fmt.Fprintf(w, "progressive catalog drift: %d uncovered module(s), %d obsolete chapter(s); run 'rwiki update --create --progressive-catalog --evolve-catalog'\n",
+				len(outPayload.CatalogDrift.UncoveredModules), len(outPayload.CatalogDrift.ObsoleteNodes))
 		}
 		if len(res.Tasks) == 0 {
 			fmt.Fprintln(w, "Nothing to do: every planned entry exists and no managed entry is stale.")

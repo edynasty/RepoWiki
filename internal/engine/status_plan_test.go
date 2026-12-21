@@ -10,6 +10,7 @@ import (
 	"github.com/edynasty/RepoWiki/internal/engine"
 	"github.com/edynasty/RepoWiki/internal/evidence"
 	"github.com/edynasty/RepoWiki/internal/knowledge"
+	"github.com/edynasty/RepoWiki/internal/observe"
 	"github.com/edynasty/RepoWiki/internal/testenv"
 )
 
@@ -368,6 +369,36 @@ func TestVerifyMissingEvidenceIsStale(t *testing.T) {
 	for _, is := range res.Issues {
 		if is.Code == knowledge.CodeCitation || is.Code == knowledge.CodeSourceLines || is.Code == knowledge.CodeSourceMissing {
 			t.Errorf("missing evidence reported as an integrity error: %+v", is)
+		}
+	}
+}
+
+func TestRelatedResolverAcceptsProgressiveCatalogIDs(t *testing.T) {
+	testenv.Isolate(t)
+	e, _ := newPlainEngine(t, projectFiles)
+	ctx := context.Background()
+	st := observe.NewWorktreeStore(e.P.Home, filepath.Base(e.P.StateDir()))
+	if err := st.WriteCatalog(observe.CatalogPlan{
+		Language: "zh-CN",
+		Complete: true,
+		Nodes: []observe.CatalogNode{
+			{ID: "overview", Level: 0, Order: 1, Title: "项目总览", Kind: "overview"},
+			{ID: "core-runtime", Level: 0, Order: 2, Title: "核心运行时", Kind: "module", Scope: []string{"/src/"}},
+		},
+	}); err != nil {
+		t.Fatalf("WriteCatalog: %v", err)
+	}
+	ov := entryWith("overview", knowledge.KindOverview, "项目总览", "Summary.", "See `src/store.go`.", knowledge.Source{Path: "src/store.go"})
+	ov.Related = []string{"core-runtime"}
+	res, err := e.Submit(ctx, []*knowledge.Entry{ov}, engine.SubmitOptions{})
+	if err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+	for _, it := range res.Items {
+		for _, is := range it.Issues {
+			if is.Code == knowledge.CodeRelated {
+				t.Fatalf("unexpected CodeRelated warning for catalog node: %+v", is)
+			}
 		}
 	}
 }

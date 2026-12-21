@@ -2,8 +2,10 @@ package engine
 
 import (
 	"context"
+	"path/filepath"
 
 	"github.com/edynasty/RepoWiki/internal/evidence"
+	"github.com/edynasty/RepoWiki/internal/observe"
 	"github.com/edynasty/RepoWiki/internal/plan"
 )
 
@@ -82,6 +84,14 @@ func (r *relatedResolver) known(id string) bool {
 			for _, t := range p.Tasks {
 				if t.Action == plan.ActionCreate {
 					r.planned[t.ID] = true
+				}
+			}
+		}
+		st := observe.NewWorktreeStore(r.e.P.Home, filepath.Base(r.e.P.StateDir()))
+		if cat, err := st.ReadCatalog(); err == nil && cat != nil {
+			for _, n := range cat.Nodes {
+				if n.ID != "" {
+					r.planned[n.ID] = true
 				}
 			}
 		}

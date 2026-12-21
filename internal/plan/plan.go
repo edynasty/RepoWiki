@@ -83,17 +83,34 @@ func Build(in Inputs) *Result {
 		byID[in.Existing[i].ID] = &in.Existing[i]
 	}
 	have := func(id string) bool { return byID[id] != nil }
+	var existingScopes []string
+	for _, e := range in.Existing {
+		if isCoveringEntry(e) {
+			existingScopes = append(existingScopes, e.Scope...)
+		}
+	}
 	coveredByModuleEntry := func(m Module) bool {
+		if len(existingScopes) == 0 {
+			return false
+		}
+		codeInMod := 0
+		for _, f := range in.Files {
+			if !inModule(m, f.Path) || !IsCode(f.Path) || IsTest(f.Path) {
+				continue
+			}
+			codeInMod++
+			if !fsx.MatchAny(existingScopes, f.Path) {
+				return false
+			}
+		}
+		if codeInMod > 0 {
+			return true
+		}
 		probe := m.Dir + "/x.go"
 		if m.Dir == "" {
 			probe = "x.go"
 		}
-		for _, e := range in.Existing {
-			if e.Kind == knowledge.KindModule && len(e.Scope) > 0 && fsx.MatchAny(e.Scope, probe) {
-				return true
-			}
-		}
-		return false
+		return fsx.MatchAny(existingScopes, probe)
 	}
 	var moduleIDs []string
 	for _, m := range res.Modules {
@@ -380,11 +397,15 @@ func decisionRecords(files []File) []string {
 	return out
 }
 
+func isCoveringEntry(e Existing) bool {
+	return len(e.Scope) > 0 && e.Kind != knowledge.KindOverview && e.Kind != knowledge.KindArchitecture
+}
+
 func coverage(files []File, existing []Existing) Coverage {
 	var c Coverage
 	var scopes []string
 	for _, e := range existing {
-		if e.Kind == knowledge.KindModule {
+		if isCoveringEntry(e) {
 			scopes = append(scopes, e.Scope...)
 		}
 	}

@@ -77,8 +77,9 @@ const rules = `Rules
    code). Never cite a file or line range you have not read. RepoWiki has a
    hard limit of 64 sources per entry (body citations auto-fold into sources):
    aim for 12-30 grouped citations, stay focused on files in this entry's
-   scope (reference other modules via related or inline backticks such as
-   ` + "`modules/fsx`" + `, not Markdown links, instead of re-citing their files),
+   scope (reference other entries via related using the exact entry IDs listed
+   in Project Context or Related entries rather than inventing IDs or using
+   Markdown links, and avoid re-citing other entries' files),
    and omit redundant YAML header sources already cited in the body.
 3. Do not invent intent. Describe what the code does; call something a design
    decision only when a document or commit message states it. When you infer,
@@ -238,7 +239,7 @@ func TaskPrompt(r *Request) string {
 	}
 	b.WriteString("\n" + t.Brief + "\n")
 	if len(r.Related) > 0 {
-		b.WriteString("\nExisting entries to build on (read them rather than re-deriving their content; link them in related):\n")
+		b.WriteString("\nRelated entries to build on or link in YAML related (read existing ones rather than re-deriving their content; use these exact IDs):\n")
 		for _, rel := range r.Related {
 			fmt.Fprintf(&b, "- %s: %s. %s\n", rel.ID, rel.Title, rel.Summary)
 		}

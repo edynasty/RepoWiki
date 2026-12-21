@@ -39,6 +39,8 @@ type runFlags struct {
 	progressiveCatalog               bool
 	catalogDepth                     int
 	replanCatalog                    bool
+	evolveCatalog                    bool
+	noEvolveCatalog                  bool
 	contextTokens                    int
 	maxReadLines                     int
 	maxToolBytes                     int
@@ -64,6 +66,8 @@ func addRunFlags(f *flags) func() runFlags {
 	progressiveCatalog := f.Bool("progressive-catalog", "plan a progressive multi-level Wiki catalog (L1 -> L2 -> L3 -> L4) before generating pages")
 	catalogDepth := f.Int("catalog-depth", 3, "maximum expansion depth for --progressive-catalog (default 3 => up to 4 levels)")
 	replanCatalog := f.Bool("replan-catalog", "discard saved progressive catalog and re-plan from scratch")
+	evolveCatalog := f.Bool("evolve-catalog", "incrementally evolve saved progressive catalog for added/removed modules without wiping existing entries")
+	noEvolveCatalog := f.Bool("no-evolve-catalog", "keep saved progressive catalog frozen during update --create")
 	contextTokens := f.Int("context-tokens", 0, "context window budget in tokens (0 = profile/default 64000; controls Direct API epoch reset & omp compaction threshold)")
 	maxReadLines := f.Int("max-read-lines", 0, "cap lines returned per file read call to limit new input and keep prompt cache hit rate high (0 = profile/default)")
 	maxToolBytes := f.Int("max-tool-bytes", 0, "cap bytes returned per tool call (0 = profile/default; per-turn batch capped at 2x)")
@@ -73,6 +77,7 @@ func addRunFlags(f *flags) func() runFlags {
 		return runFlags{executor: *executor, model: *model, reasoningEffort: *effort, maxRequests: *requests, maxTokens: *tokens,
 			only: *only, maxTasks: *tasks, concurrency: *concurrency, outputMode: *outMode, strategy: *strategy, dryRun: *dryRun,
 			overviewFirst: *overviewFirst, progressiveCatalog: *progressiveCatalog, catalogDepth: *catalogDepth, replanCatalog: *replanCatalog,
+			evolveCatalog: *evolveCatalog, noEvolveCatalog: *noEvolveCatalog,
 			contextTokens: *contextTokens, maxReadLines: *maxReadLines, maxToolBytes: *maxToolBytes,
 			prompt: *prompt, promptFile: *promptFile}
 	}
@@ -89,8 +94,9 @@ func cmdUpdate(ctx context.Context, env *Env, args []string) error {
 	runValues := addRunFlags(f)
 	create := f.Bool("create", "also write entries that are planned but missing (new modules)")
 	return parseRun(ctx, env, "update", f, args, runValues, func() map[string]bool {
+		rf := runValues()
 		actions := map[string]bool{plan.ActionRefresh: true, plan.ActionExtend: true}
-		if *create {
+		if *create || rf.evolveCatalog {
 			actions[plan.ActionCreate] = true
 		}
 		return actions
@@ -144,6 +150,7 @@ func runTasks(ctx context.Context, env *Env, op string, actions map[string]bool,
 		Concurrency: rf.concurrency, Strategy: strategy, DryRun: rf.dryRun,
 		OverviewFirst: rf.overviewFirst, ProgressiveCatalog: rf.progressiveCatalog,
 		CatalogMaxDepth: rf.catalogDepth, ReplanCatalog: rf.replanCatalog,
+		EvolveCatalog: rf.evolveCatalog, NoEvolveCatalog: rf.noEvolveCatalog,
 		ContextTokens: rf.contextTokens, MaxReadLines: rf.maxReadLines, MaxToolBytes: rf.maxToolBytes,
 		CustomPrompt:   customPrompt,
 		PriceOverrides: cfg.Pricing,

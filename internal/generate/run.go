@@ -96,6 +96,13 @@ type Options struct {
 	// ReplanCatalog forces fresh progressive catalog planning even when a
 	// completed catalog.json already exists for this worktree and language.
 	ReplanCatalog bool
+	// EvolveCatalog incrementally evolves a saved progressive catalog to mount
+	// newly added uncovered modules and prune obsolete chapters without wiping
+	// untouched existing entries.
+	EvolveCatalog bool
+	// NoEvolveCatalog keeps a saved progressive catalog frozen during
+	// `update --create` instead of automatically evolving it on structural drift.
+	NoEvolveCatalog bool
 	// ContextTokens, MaxReadLines, and MaxToolBytes bound working context and
 	// per-turn new input (run-wide constants so static prompt prefixes stay
 	// 100% cacheable across tasks).
@@ -274,7 +281,9 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 	}
 
 	catalogMeta := map[string]observe.CatalogNode{}
+	var activeCatalog *observe.CatalogPlan
 	allPlanned := append([]plan.Task(nil), p.Tasks...)
+	effectiveOnly := append([]string(nil), o.Only...)
 
 	if o.ProgressiveCatalog && !o.DryRun {
 		maxDepth := o.CatalogMaxDepth
@@ -290,7 +299,7 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 			}
 		}
 
-		if cat == nil && (o.Operation != "update" || o.Actions[plan.ActionCreate]) {
+		if cat == nil && (o.Operation != "update" || o.Actions[plan.ActionCreate] || o.EvolveCatalog) {
 			if completer, ok := o.Executor.(TextCompleter); ok {
 				if projectFiles, fErr := eng.ProjectFiles(ctx); fErr == nil && len(projectFiles) > 0 {
 					cacheKey := buildPromptCacheKey(eng.P.PromptCacheRoot(), eng.P.Name(), eng.P.Config.Language, rep.Executor, "catalog", o.CustomPrompt)
@@ -385,33 +394,183 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 			}
 		}
 
+		evolvedUpdated := map[string]bool{}
+		evolvedRemoved := map[string]bool{}
+		evolvedRefreshOverview := false
+
+		// Incremental catalog evolution / single-entry semantic mounting when a
+		// saved progressive catalog already exists.
+		if cat != nil && len(cat.Nodes) > 0 && !o.ReplanCatalog {
+			for _, n := range cat.Nodes {
+				catalogMeta[n.ID] = n
+			}
+			if completer, ok := o.Executor.(TextCompleter); ok {
+				if projectFiles, fErr := eng.ProjectFiles(ctx); fErr == nil && len(projectFiles) > 0 {
+					drift := DetectCatalogDrift(cat, projectFiles, p)
+					cacheKey := buildPromptCacheKey(eng.P.PromptCacheRoot(), eng.P.Name(), eng.P.Config.Language, rep.Executor, "catalog", o.CustomPrompt)
+
+					if len(effectiveOnly) > 0 {
+						// Single-entry semantic mounting: if --only targets a
+						// baseline module (e.g. modules/mcphub) not yet in
+						// catalog.json and genuinely uncovered by existing
+						// chapters, mount it into the semantic catalog instead
+						// of falling back to raw modules/*.
+						modByID := make(map[string]plan.Module, len(p.Modules))
+						for _, m := range p.Modules {
+							modByID[m.ID] = m
+						}
+						var mountTargets []plan.Module
+						mountSet := map[string]bool{}
+						for _, id := range effectiveOnly {
+							if _, inCat := catalogMeta[id]; inCat {
+								continue
+							}
+							mod, isMod := modByID[id]
+							if !isMod {
+								continue
+							}
+							if _, covered := FindCatalogCoveringNode(cat, projectFiles, mod); covered {
+								continue
+							}
+							mountTargets = append(mountTargets, mod)
+							mountSet[id] = true
+						}
+						if len(mountTargets) > 0 {
+							progSnap.Stage = observe.StageCatalogPlanning
+							progSnap.Message = "正在将新增模块挂载到现有目录..."
+							_ = obsStore.WriteProgress(progSnap)
+							if o.Progress != nil {
+								o.Progress(progSnap.Message)
+							}
+							evRes, evErr := EvolveProgressiveCatalog(ctx, eng, cat, projectFiles, p, drift, completer, CatalogEvolutionOptions{
+								CatalogPlanOptions: CatalogPlanOptions{
+									MaxDepth:     maxDepth,
+									Concurrency:  o.Concurrency,
+									Language:     eng.P.Config.Language,
+									Commit:       commitShort,
+									CacheKey:     cacheKey,
+									CustomPrompt: o.CustomPrompt,
+								},
+								TargetModules: mountTargets,
+								AllowRemovals: false,
+							})
+							if evErr == nil && evRes != nil && evRes.Catalog != nil && (len(evRes.AddedIDs) > 0 || len(evRes.UpdatedIDs) > 0) {
+								cat = evRes.Catalog
+								_ = obsStore.WriteCatalog(*cat)
+								remapped := make([]string, 0, len(effectiveOnly)+len(evRes.AddedIDs)+len(evRes.UpdatedIDs))
+								seenOnly := map[string]bool{}
+								for _, id := range effectiveOnly {
+									if !mountSet[id] && !seenOnly[id] {
+										seenOnly[id] = true
+										remapped = append(remapped, id)
+									}
+								}
+								for _, id := range evRes.AddedIDs {
+									if !seenOnly[id] {
+										seenOnly[id] = true
+										remapped = append(remapped, id)
+									}
+								}
+								for _, id := range evRes.UpdatedIDs {
+									evolvedUpdated[id] = true
+									if !seenOnly[id] {
+										seenOnly[id] = true
+										remapped = append(remapped, id)
+									}
+								}
+								effectiveOnly = remapped
+							} else if ctx.Err() != nil {
+								now := time.Now().UTC()
+								progSnap.Active = false
+								progSnap.Stage = observe.StagePaused
+								progSnap.Message = "目录演进已暂停"
+								progSnap.Finished = &now
+								_ = obsStore.WriteProgress(progSnap)
+								return nil, ctx.Err()
+							}
+						}
+					} else if drift.HasChanges() && (o.EvolveCatalog || (o.Operation == "update" && o.Actions[plan.ActionCreate] && !o.NoEvolveCatalog)) {
+						progSnap.Stage = observe.StageCatalogPlanning
+						progSnap.Message = "检测到目录结构变化，正在增量演进目录..."
+						_ = obsStore.WriteProgress(progSnap)
+						if o.Progress != nil {
+							o.Progress(progSnap.Message)
+						}
+						evRes, evErr := EvolveProgressiveCatalog(ctx, eng, cat, projectFiles, p, drift, completer, CatalogEvolutionOptions{
+							CatalogPlanOptions: CatalogPlanOptions{
+								MaxDepth:     maxDepth,
+								Concurrency:  o.Concurrency,
+								Language:     eng.P.Config.Language,
+								Commit:       commitShort,
+								CacheKey:     cacheKey,
+								CustomPrompt: o.CustomPrompt,
+							},
+							AllowRemovals: true,
+						})
+						if evErr == nil && evRes != nil && evRes.Catalog != nil && (len(evRes.AddedIDs) > 0 || len(evRes.UpdatedIDs) > 0 || len(evRes.RemovedIDs) > 0) {
+							cat = evRes.Catalog
+							_ = obsStore.WriteCatalog(*cat)
+							for _, id := range evRes.UpdatedIDs {
+								evolvedUpdated[id] = true
+							}
+							for _, id := range evRes.RemovedIDs {
+								evolvedRemoved[id] = true
+							}
+							if evRes.OverviewDirty && existingSet["overview"] {
+								evolvedRefreshOverview = true
+							}
+						} else if ctx.Err() != nil {
+							now := time.Now().UTC()
+							progSnap.Active = false
+							progSnap.Stage = observe.StagePaused
+							progSnap.Message = "目录演进已暂停"
+							progSnap.Finished = &now
+							_ = obsStore.WriteProgress(progSnap)
+							return nil, ctx.Err()
+						}
+					}
+				}
+			}
+		}
+
 		if cat != nil && len(cat.Nodes) > 0 {
+			activeCatalog = cat
+			catalogMeta = make(map[string]observe.CatalogNode, len(cat.Nodes))
 			for _, n := range cat.Nodes {
 				catalogMeta[n.ID] = n
 			}
 			// When explicit --only targets or --replan-catalog are given, allow
-			// regenerating even already-existing nodes from the catalog.
-			skipExisting := existingSet
-			if len(o.Only) > 0 || o.ReplanCatalog {
-				skipExisting = map[string]bool{}
-			}
-			catTasks := CatalogToTasks(cat, skipExisting)
-			// When regenerating an entry that already exists on disk, mark it
-			// ActionRefresh so publication uses the current revision instead of
-			// failing with a create-conflict.
-			for i := range catTasks {
-				if existingSet[catTasks[i].ID] {
-					catTasks[i].Action = plan.ActionRefresh
+			// regenerating even already-existing nodes from the catalog. Also
+			// allow scope-updated nodes and overview (when L0 changed) to run.
+			skipExisting := map[string]bool{}
+			if len(effectiveOnly) == 0 && !o.ReplanCatalog {
+				for id := range existingSet {
+					if evolvedUpdated[id] || (evolvedRefreshOverview && id == "overview") {
+						continue
+					}
+					skipExisting[id] = true
 				}
 			}
-			// Preserve refresh/extend tasks (and newly added uncovered modules)
-			// detected by the baseline planner.
+			catTasks := CatalogToTasks(cat, skipExisting)
+			// When regenerating or extending an entry that already exists on
+			// disk, mark it ActionRefresh/ActionExtend so publication uses the
+			// current revision instead of failing with a create-conflict.
+			for i := range catTasks {
+				if existingSet[catTasks[i].ID] {
+					if evolvedUpdated[catTasks[i].ID] {
+						catTasks[i].Action = plan.ActionExtend
+					} else {
+						catTasks[i].Action = plan.ActionRefresh
+					}
+				}
+			}
+			// Preserve refresh/extend tasks detected by the baseline planner.
 			seenTask := make(map[string]bool, len(catTasks))
 			for _, ct := range catTasks {
 				seenTask[ct.ID] = true
 			}
 			for _, bt := range p.Tasks {
-				if (bt.Action == plan.ActionRefresh || bt.Action == plan.ActionExtend) && !seenTask[bt.ID] {
+				if (bt.Action == plan.ActionRefresh || bt.Action == plan.ActionExtend) && !seenTask[bt.ID] && !evolvedRemoved[bt.ID] {
 					catTasks = append(catTasks, bt)
 					seenTask[bt.ID] = true
 				}
@@ -428,7 +587,9 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 		}
 		sort.SliceStable(allPlanned, func(i, j int) bool { return allPlanned[i].Phase < allPlanned[j].Phase })
 	}
-	tasks := selectTasks(allPlanned, o)
+	selectOpts := o
+	selectOpts.Only = effectiveOnly
+	tasks := selectTasks(allPlanned, selectOpts)
 	rep.Planned = len(tasks)
 	if o.DryRun || len(tasks) == 0 {
 		for _, t := range tasks {
@@ -544,7 +705,8 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 		o:              o,
 		rep:            rep,
 		writes:         newRunWrites(eng, tasks),
-		projectContext: buildStableProjectContext(p),
+		projectContext: buildStableProjectContext(p, activeCatalog),
+		catalogMeta:    catalogMeta,
 		bus:            bus,
 		coldGate:       coldGate,
 		obsStore:       obsStore,
@@ -774,6 +936,7 @@ type runner struct {
 	// timestamps) so all tasks share an identical static prompt prefix.
 	projectContext string
 	promptCacheKey string
+	catalogMeta    map[string]observe.CatalogNode
 	bus            *observe.Bus
 	coldGate       *coldPrefixGate
 	obsStore       *observe.Store
@@ -1117,6 +1280,8 @@ func (r *runner) prepare(ctx context.Context, t plan.Task) (*Request, string, ma
 	for _, id := range t.Uses {
 		if it, err := e.Item(id); err == nil {
 			req.Related = append(req.Related, Related{ID: id, Title: it.Entry.Title, Summary: it.Entry.Summary})
+		} else if cm, ok := r.catalogMeta[id]; ok {
+			req.Related = append(req.Related, Related{ID: cm.ID, Title: cm.Title, Summary: cm.Brief})
 		}
 	}
 	snapshot := map[string]string{}
@@ -1341,9 +1506,34 @@ func newRunWrites(eng *engine.Engine, tasks []plan.Task) *RunWrites {
 }
 
 // buildStableProjectContext constructs a deterministic, bounded project-wide
-// module catalog shared across all tasks of a run (zero run/worker/task IDs or
-// timestamps) to maximize cross-task static prefix cache reuse.
-func buildStableProjectContext(p *plan.Result) string {
+// catalog shared across all tasks of a run (zero run/worker/task IDs or
+// timestamps) to maximize cross-task static prefix cache reuse. When a
+// progressive catalog is active, it emits the semantic catalog chapter IDs
+// instead of baseline modules/* IDs so generated entries link real chapters.
+func buildStableProjectContext(p *plan.Result, cat *observe.CatalogPlan) string {
+	if cat != nil && len(cat.Nodes) > 0 {
+		nodes := cloneCatalogNodes(cat.Nodes)
+		sort.SliceStable(nodes, func(i, j int) bool {
+			if nodes[i].Order != nodes[j].Order {
+				return nodes[i].Order < nodes[j].Order
+			}
+			return nodes[i].ID < nodes[j].ID
+		})
+		var b strings.Builder
+		b.WriteString("Catalog chapters (use these exact IDs for YAML related links):\n")
+		limit := min(len(nodes), 64)
+		for _, n := range nodes[:limit] {
+			scopeNote := ""
+			if len(n.Scope) > 0 {
+				scopeNote = " (" + strings.Join(n.Scope, ", ") + ")"
+			}
+			fmt.Fprintf(&b, "- %s: %s [%s]%s\n", n.ID, n.Title, n.Kind, scopeNote)
+		}
+		if len(nodes) > limit {
+			fmt.Fprintf(&b, "- ... (%d more chapters)\n", len(nodes)-limit)
+		}
+		return strings.TrimRight(b.String(), "\n")
+	}
 	if p == nil || len(p.Modules) == 0 {
 		return ""
 	}

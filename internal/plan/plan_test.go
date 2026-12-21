@@ -599,3 +599,28 @@ func TestBuildDecisionIDsAreUnique(t *testing.T) {
 		t.Errorf("both tasks read %q", reads[0])
 	}
 }
+
+func TestBuildNonModuleAndSubdirScopeCoversModule(t *testing.T) {
+	// Progressive catalog entries often use kinds like workflow/interface and
+	// tighter scopes like /cmd/tool/ that cover every real code file in cmd/.
+	existing := []Existing{
+		{ID: "overview", Kind: knowledge.KindOverview, Managed: true},
+		{ID: "architecture", Kind: knowledge.KindArchitecture, Managed: true},
+		{ID: "testing", Kind: knowledge.KindTesting, Managed: true},
+		{ID: "daemon-core/cli-lifecycle", Kind: knowledge.KindWorkflow, Scope: []string{"/cmd/tool/"}, Managed: true},
+		{ID: "core/alpha-api", Kind: knowledge.KindInterface, Scope: []string{"/internal/alpha/"}, Managed: true},
+	}
+	res := Build(Inputs{Files: goLayout(), Existing: existing})
+	var createIDs []string
+	for _, task := range res.Tasks {
+		if task.Action == ActionCreate {
+			createIDs = append(createIDs, task.ID)
+		}
+	}
+	if strings.Join(createIDs, ",") != "modules/beta,modules/gamma" {
+		t.Fatalf("create tasks = %v, want only modules/beta,modules/gamma (cmd and alpha are already covered)", createIDs)
+	}
+	if res.Coverage.CoveredCode != 3 {
+		t.Fatalf("coverage = %+v, want 3 covered code files (cmd/tool/main.go + 2 alpha files)", res.Coverage)
+	}
+}

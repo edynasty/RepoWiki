@@ -116,7 +116,7 @@ func TestContractDModelExecutorRequestAdmission(t *testing.T) {
 					Task:           alphaTask,
 					ReadHints:      buildReadHints(e.Root, alphaTask.Read),
 					IgnoreSummary:  e.Root.Policy.PromptSummary(),
-					ProjectContext: buildStableProjectContext(p),
+					ProjectContext: buildStableProjectContext(p, nil),
 				}
 				var specs []llm.ToolSpec
 				for _, tl := range Tools(e.Root, &ReadLog{}, nil) {

@@ -108,6 +108,32 @@ type CatalogPlan struct {
 	Nodes         []CatalogNode `json:"nodes"`
 }
 
+// CatalogDriftModule describes a baseline code module not covered by any node
+// in the persisted progressive catalog.
+type CatalogDriftModule struct {
+	ID    string   `json:"id"`
+	Dir   string   `json:"dir"`
+	Scope []string `json:"scope,omitempty"`
+	Files int      `json:"files"`
+	Bytes int64    `json:"bytes,omitempty"`
+}
+
+// CatalogDrift summarizes structural divergence between the persisted
+// progressive catalog and the repository's current source tree.
+type CatalogDrift struct {
+	UncoveredModules []CatalogDriftModule `json:"uncovered_modules,omitempty"`
+	ObsoleteNodes    []string             `json:"obsolete_nodes,omitempty"`
+	UncoveredFiles   int                  `json:"uncovered_files,omitempty"`
+	TotalCodeFiles   int                  `json:"total_code_files,omitempty"`
+	UncoveredPercent int                  `json:"uncovered_percent,omitempty"`
+}
+
+// HasChanges reports whether the catalog has any uncovered modules or obsolete
+// chapters whose scopes no longer match any repository files.
+func (d CatalogDrift) HasChanges() bool {
+	return len(d.UncoveredModules) > 0 || len(d.ObsoleteNodes) > 0
+}
+
 // Recompute derives aggregate task counts and completion percentage from Tasks.
 func (p *ProgressSnapshot) Recompute() {
 	if p == nil {
