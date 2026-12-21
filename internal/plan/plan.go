@@ -398,7 +398,13 @@ func decisionRecords(files []File) []string {
 }
 
 func isCoveringEntry(e Existing) bool {
-	return len(e.Scope) > 0 && e.Kind != knowledge.KindOverview && e.Kind != knowledge.KindArchitecture
+	if len(e.Scope) == 0 {
+		return false
+	}
+	if e.ID == "overview" || e.ID == "architecture" {
+		return false
+	}
+	return true
 }
 
 func coverage(files []File, existing []Existing) Coverage {

@@ -367,9 +367,7 @@ func CatalogToTasks(cat *observe.CatalogPlan, existing map[string]bool) []plan.T
 func isCatalogCoveringNode(n observe.CatalogNode) bool {
 	return len(n.Scope) > 0 &&
 		n.ID != "overview" &&
-		n.ID != "architecture" &&
-		n.Kind != string(knowledge.KindOverview) &&
-		n.Kind != string(knowledge.KindArchitecture)
+		n.ID != "architecture"
 }
 
 func fileInPlanModule(m plan.Module, p string) bool {

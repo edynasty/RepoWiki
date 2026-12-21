@@ -601,13 +601,13 @@ func TestBuildDecisionIDsAreUnique(t *testing.T) {
 }
 
 func TestBuildNonModuleAndSubdirScopeCoversModule(t *testing.T) {
-	// Progressive catalog entries often use kinds like workflow/interface and
-	// tighter scopes like /cmd/tool/ that cover every real code file in cmd/.
+	// Progressive catalog entries often use kinds like architecture/workflow/interface
+	// on child chapters and tighter scopes like /cmd/tool/ that cover every real code file in cmd/.
 	existing := []Existing{
-		{ID: "overview", Kind: knowledge.KindOverview, Managed: true},
-		{ID: "architecture", Kind: knowledge.KindArchitecture, Managed: true},
+		{ID: "overview", Kind: knowledge.KindOverview, Scope: []string{"/internal/beta/"}, Managed: true},
+		{ID: "architecture", Kind: knowledge.KindArchitecture, Scope: []string{"/internal/gamma/"}, Managed: true},
 		{ID: "testing", Kind: knowledge.KindTesting, Managed: true},
-		{ID: "daemon-core/cli-lifecycle", Kind: knowledge.KindWorkflow, Scope: []string{"/cmd/tool/"}, Managed: true},
+		{ID: "daemon-core/cli-lifecycle", Kind: knowledge.KindArchitecture, Scope: []string{"/cmd/tool/"}, Managed: true},
 		{ID: "core/alpha-api", Kind: knowledge.KindInterface, Scope: []string{"/internal/alpha/"}, Managed: true},
 	}
 	res := Build(Inputs{Files: goLayout(), Existing: existing})
