@@ -79,6 +79,21 @@ type Store struct {
 	MaxRuns        int
 	MaxEventsBytes int64
 	home, worktree string
+	// portableDir optionally points to the project's .rwiki directory so
+	// catalog.json is mirrored in a Git-portable location.
+	portableDir  string
+	portableAuth bool
+}
+
+// SetPortableDir enables mirroring catalog.json to <dir>/catalog.json.
+func (s *Store) SetPortableDir(dir string) {
+	s.portableDir = strings.TrimSpace(dir)
+}
+
+// SetPortableAuthoritative marks <portableDir>/catalog.json as authoritative
+// over the local StateDir cache (used when Git Wiki sync is enabled).
+func (s *Store) SetPortableAuthoritative(authoritative bool) {
+	s.portableAuth = authoritative
 }
 
 func NewStore(stateDir string) *Store {

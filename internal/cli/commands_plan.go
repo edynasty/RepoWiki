@@ -37,6 +37,8 @@ func cmdPlan(ctx context.Context, env *Env, args []string) error {
 	}
 	outPayload := planCommandOutput{Result: res}
 	st := observe.NewWorktreeStore(eng.P.Home, filepath.Base(eng.P.StateDir()))
+	st.SetPortableDir(eng.P.StoreDir())
+	st.SetPortableAuthoritative(eng.P.Config.SyncEnabled())
 	if cat, catErr := st.ReadCatalog(); catErr == nil && cat != nil && cat.Complete && len(cat.Nodes) > 0 {
 		outPayload.HasProgressiveCatalog = true
 		if files, fErr := eng.ProjectFiles(ctx); fErr == nil {

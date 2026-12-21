@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -60,6 +61,11 @@ var ErrAutoSharedHooksDir = errors.New("auto mode is allowed only in the reposit
 // Uninstall maintain it; 'hooks status' reports the effective mode.
 const AutoUpdateKey = "rwiki.autoupdate"
 
+// BranchesKey is the local git configuration key storing a comma-separated
+// allowlist of branch names or glob patterns (e.g. "main,master,release/*").
+// Empty / unset means all branches are allowed.
+const BranchesKey = "rwiki.hooks.branches"
+
 // Hook is the state of one hook file.
 type Hook struct {
 	Event string `json:"event"`
@@ -80,8 +86,10 @@ type Hook struct {
 type State struct {
 	Dir string `json:"dir"`
 	// InWorkTree is true when core.hooksPath points inside the work tree.
-	InWorkTree bool   `json:"inWorkTree,omitempty"`
-	Hooks      []Hook `json:"hooks"`
+	InWorkTree bool `json:"inWorkTree,omitempty"`
+	// Branches is the configured local branch allowlist (empty = all branches).
+	Branches []string `json:"branches,omitempty"`
+	Hooks    []Hook   `json:"hooks"`
 }
 
 // Mode returns the common mode of installed hooks: "" when none is
@@ -126,7 +134,11 @@ func Inspect(ctx context.Context, repo *gitx.Repo) (*State, error) {
 	if err != nil {
 		return nil, err
 	}
-	st := &State{Dir: dir, InWorkTree: within(repo.Top, dir) && !within(repo.GitDir, dir) && !within(repo.CommonDir, dir)}
+	st := &State{
+		Dir:        dir,
+		InWorkTree: within(repo.Top, dir) && !within(repo.GitDir, dir) && !within(repo.CommonDir, dir),
+		Branches:   ConfiguredBranches(ctx, repo),
+	}
 	autoOn := AutoUpdateConfigured(ctx, repo)
 	for _, ev := range Events {
 		h := Hook{Event: ev, Path: filepath.Join(dir, ev)}
@@ -185,6 +197,73 @@ func SetAutoUpdate(ctx context.Context, repo *gitx.Repo, on bool) error {
 	return err
 }
 
+// ParseBranches splits and cleans a comma-separated branch pattern list.
+func ParseBranches(raw string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, part := range strings.Split(raw, ",") {
+		p := strings.TrimSpace(part)
+		if p == "" || seen[p] {
+			continue
+		}
+		seen[p] = true
+		out = append(out, p)
+	}
+	return out
+}
+
+// ConfiguredBranches returns the repository-local hook branch allowlist.
+// An empty slice means hooks apply to all branches.
+func ConfiguredBranches(ctx context.Context, repo *gitx.Repo) []string {
+	if repo == nil {
+		return nil
+	}
+	return ParseBranches(localConfig(ctx, repo, BranchesKey))
+}
+
+// SetBranches writes or clears the repository-local hook branch allowlist.
+func SetBranches(ctx context.Context, repo *gitx.Repo, branches []string) error {
+	clean := ParseBranches(strings.Join(branches, ","))
+	if len(clean) == 0 {
+		if localConfig(ctx, repo, BranchesKey) == "" {
+			return nil
+		}
+		_, err := repo.Run(ctx, "config", "--local", "--unset", BranchesKey)
+		return err
+	}
+	_, err := repo.Run(ctx, "config", "--local", BranchesKey, strings.Join(clean, ","))
+	return err
+}
+
+// MatchBranch reports whether branch satisfies patterns. An empty pattern list
+// matches every branch (including detached HEAD). Detached HEAD ("") matches
+// a non-empty list only if "HEAD" is explicitly included.
+func MatchBranch(branch string, patterns []string) bool {
+	if len(patterns) == 0 {
+		return true
+	}
+	b := strings.TrimSpace(branch)
+	for _, pat := range patterns {
+		pat = strings.TrimSpace(pat)
+		if pat == "" {
+			continue
+		}
+		if b == "" {
+			if pat == "HEAD" {
+				return true
+			}
+			continue
+		}
+		if pat == b {
+			return true
+		}
+		if ok, err := path.Match(pat, b); err == nil && ok {
+			return true
+		}
+	}
+	return false
+}
+
 // ownHooksDir is the repository's own hooks directory (the common git
 // directory's hooks), resolved for comparison.
 func ownHooksDir(repo *gitx.Repo) string {
@@ -216,6 +295,9 @@ type InstallOptions struct {
 	Binary string
 	// Force installs into a hooks directory inside the work tree.
 	Force bool
+	// Branches sets the repository-local branch allowlist when SetBranches is true.
+	Branches    []string
+	SetBranches bool
 }
 
 // Install adds or refreshes RepoWiki's block in every event's hook. Other
@@ -296,6 +378,11 @@ func Install(ctx context.Context, repo *gitx.Repo, o InstallOptions) (*State, er
 	}
 	if err := SetAutoUpdate(ctx, repo, o.Mode == ModeAuto); err != nil {
 		return nil, fmt.Errorf("recording the auto update mode in local git config: %w", err)
+	}
+	if o.SetBranches {
+		if err := SetBranches(ctx, repo, o.Branches); err != nil {
+			return nil, fmt.Errorf("recording hook branch filter in local git config: %w", err)
+		}
 	}
 	return Inspect(ctx, repo)
 }

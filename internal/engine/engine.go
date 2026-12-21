@@ -26,6 +26,10 @@ type Engine struct {
 	Root  *fsx.Root
 	Store *store.Store
 
+	// DisablePreviewOverlay skips composing feature-branch local preview entries
+	// over the canonical knowledge store (used by sync/push operations).
+	DisablePreviewOverlay bool
+
 	checker *evidence.Checker
 
 	loadOnce sync.Once
@@ -44,6 +48,9 @@ type Item struct {
 	Entry    *knowledge.Entry // nil when the file does not parse
 	Err      error
 	Sections []knowledge.Section
+	// Preview is true when this entry comes from the current feature branch's
+	// local incremental preview overlay rather than the canonical Wiki store.
+	Preview bool
 
 	fresh        *evidence.Freshness
 	freshSources *evidence.Freshness
@@ -124,6 +131,40 @@ func (e *Engine) load() error {
 			}
 			e.items = append(e.items, it)
 			e.byID[f.ID] = it
+		}
+		// Compose feature-branch local incremental preview overlay on top of
+		// canonical entries when present for the current branch.
+		if !e.DisablePreviewOverlay && e.P.Git != nil {
+			branch := e.P.EffectiveBranch(context.Background())
+			if pDir := project.PreviewDir(e.P.StateDir(), branch); pDir != "" {
+				pStore := store.New(pDir, "")
+				if pFiles, _, pErr := pStore.Files(); pErr == nil && len(pFiles) > 0 {
+					for _, pf := range pFiles {
+						pit := &Item{ID: pf.ID, File: pf, Preview: true}
+						data, rErr := pStore.Read(pf.ID)
+						if rErr == nil {
+							pit.Entry, rErr = knowledge.Parse(data)
+						}
+						if rErr != nil {
+							pit.Err = rErr
+						} else {
+							pit.Sections = knowledge.Sections(pit.Entry.Body)
+						}
+						if existing, ok := e.byID[pf.ID]; ok {
+							for i := range e.items {
+								if e.items[i] == existing {
+									e.items[i] = pit
+									break
+								}
+							}
+						} else {
+							e.items = append(e.items, pit)
+						}
+						e.byID[pf.ID] = pit
+					}
+					sort.Slice(e.items, func(i, j int) bool { return e.items[i].ID < e.items[j].ID })
+				}
+			}
 		}
 	})
 	return e.loadErr

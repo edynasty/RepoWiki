@@ -110,6 +110,30 @@ func (p *Project) StateDir() string {
 	return filepath.Join(p.Home, "worktrees", sanitize(filepath.Base(p.Root))+"-"+hex.EncodeToString(sum[:6]))
 }
 
+// PreviewDir returns the isolated local incremental preview directory for branch
+// under stateDir (never inside the repository working tree).
+func PreviewDir(stateDir, branch string) string {
+	b := strings.TrimSpace(branch)
+	if stateDir == "" || b == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(b))
+	slug := sanitize(strings.ReplaceAll(b, "/", "-"))
+	if len(slug) > 32 {
+		slug = slug[:32]
+	}
+	return filepath.Join(stateDir, "previews", slug+"-"+hex.EncodeToString(sum[:4]))
+}
+
+// PreviewKnowledgeDir returns the knowledge subdirectory for branch previews.
+func PreviewKnowledgeDir(stateDir, branch string) string {
+	d := PreviewDir(stateDir, branch)
+	if d == "" {
+		return ""
+	}
+	return filepath.Join(d, "knowledge")
+}
+
 // RelRoot is the project root relative to the git top ("" when they match
 // or there is no git).
 func (p *Project) RelRoot() string {

@@ -16,8 +16,11 @@ import (
 	"github.com/edynasty/RepoWiki/internal/generate"
 	"github.com/edynasty/RepoWiki/internal/gitx"
 	"github.com/edynasty/RepoWiki/internal/hooks"
+	"github.com/edynasty/RepoWiki/internal/merge"
+	"github.com/edynasty/RepoWiki/internal/observe"
 	"github.com/edynasty/RepoWiki/internal/plan"
 	"github.com/edynasty/RepoWiki/internal/project"
+	wikisync "github.com/edynasty/RepoWiki/internal/sync"
 	"github.com/edynasty/RepoWiki/internal/userconfig"
 )
 
@@ -39,6 +42,7 @@ const defaultAutoDelay = 5 * time.Second
 func cmdHooks(ctx context.Context, env *Env, args []string) error {
 	f := newFlags("hooks", 1, 1)
 	mode := f.String("mode", hooks.ModeLazy, "install: lazy (record changes) or auto (also start a bounded background update)")
+	branches := f.String("branches", "__unset__", "install: comma-separated branch names or globs to allow (e.g. main,master,release/*; empty clears filter)")
 	force := f.Bool("force", "install into a hooks directory inside the work tree (core.hooksPath); lazy mode only")
 	pos, err := f.Parse(args)
 	if err != nil {
@@ -58,8 +62,9 @@ func cmdHooks(ctx context.Context, env *Env, args []string) error {
 		rel = "."
 	}
 	var st *hooks.State
-	if pos[0] != "install" && (*mode != hooks.ModeLazy || *force) {
-		return usagef("hooks %s: --mode and --force apply to install only", pos[0])
+	setBranches := *branches != "__unset__"
+	if pos[0] != "install" && (*mode != hooks.ModeLazy || *force || setBranches) {
+		return usagef("hooks %s: --mode, --branches and --force apply to install only", pos[0])
 	}
 	switch pos[0] {
 	case "install":
@@ -76,7 +81,18 @@ func cmdHooks(ctx context.Context, env *Env, args []string) error {
 					Hint: "set 'default_executor' (and a budget) in " + cfgPath + "; auto updates run it after commits, merges, checkouts and rebases"}
 			}
 		}
-		st, err = hooks.Install(ctx, eng.P.Git, hooks.InstallOptions{Mode: *mode, Project: rel, Binary: hooks.Binary(), Force: *force})
+		var parsedBranches []string
+		if setBranches {
+			parsedBranches = hooks.ParseBranches(*branches)
+		}
+		st, err = hooks.Install(ctx, eng.P.Git, hooks.InstallOptions{
+			Mode:        *mode,
+			Project:     rel,
+			Binary:      hooks.Binary(),
+			Force:       *force,
+			Branches:    parsedBranches,
+			SetBranches: setBranches,
+		})
 		if err != nil {
 			code := engine.CodeInternal
 			hint := ""
@@ -180,6 +196,7 @@ func cmdHooks(ctx context.Context, env *Env, args []string) error {
 	out := map[string]any{
 		"action":               pos[0],
 		"hooks":                st,
+		"branches":             st.Branches,
 		"summary":              sum,
 		"pendingEvents":        len(pending),
 		"autoRunning":          autoRunning(j),
@@ -286,6 +303,11 @@ func cmdHookEvent(ctx context.Context, env *Env, args []string) error {
 	if !ok {
 		return nil
 	}
+	// Branch-scoped hook filtering: ignore non-matching branches (e.g. feature/*)
+	// so feature branch work never triggers noisy background updates.
+	if allowed := hooks.ConfiguredBranches(ctx, repo); len(allowed) > 0 && !hooks.MatchBranch(ev.Branch, allowed) {
+		return nil
+	}
 	// Auto updates run only when this repository's local git config says so;
 	// local config is never committed, so a hook file from the repository
 	// cannot make anyone spend model quota.
@@ -297,8 +319,18 @@ func cmdHookEvent(ctx context.Context, env *Env, args []string) error {
 		if err != nil || !p.Initialized || !sameDir(p.Root, want) {
 			continue
 		}
+		// Skip wiki-only commits so committing updated .rwiki/ files never loops.
+		if ev.Event == "post-commit" && ev.Head != "" && repo.CommitOnlyTouchesWiki(ctx, ev.Head, p.RelRoot()) {
+			continue
+		}
+		evCopy := ev
+		if evCopy.Head != "" {
+			if tree, tErr := repo.SourceTreeHash(ctx, evCopy.Head, p.RelRoot()); tErr == nil {
+				evCopy.SourceTree = tree
+			}
+		}
 		j := hooks.Journal{Dir: p.StateDir()}
-		if _, _, err := j.Record(ev); err != nil {
+		if _, _, err := j.Record(evCopy); err != nil {
 			fmt.Fprintln(env.Stderr, "rwiki hook:", err)
 			continue
 		}
@@ -583,7 +615,7 @@ func runAutoOnce(ctx context.Context, env *Env, root string, seq int64, triggerE
 	}
 	res.Executor = cfg.EffectiveDefault()
 	for wait := 0; ; wait++ {
-		rep, snapHead, snapBranch, err := runAutoAttempt(ctx, root, cfg, cfgPath)
+		rep, snapHead, snapBranch, err := runAutoAttempt(ctx, root, cfg, cfgPath, triggerEv)
 		if res.Head == "" && snapHead != "" {
 			res.Head = snapHead
 		}
@@ -635,23 +667,57 @@ func runAutoOnce(ctx context.Context, env *Env, root string, seq int64, triggerE
 	}
 }
 
-func runAutoAttempt(ctx context.Context, root string, cfg *userconfig.Config, cfgPath string) (rep *generate.Report, head, branch string, err error) {
-	eng, head, branch, cleanup, err := openAutoEngine(ctx, root)
+func runAutoAttempt(ctx context.Context, root string, cfg *userconfig.Config, cfgPath string, triggerEv *hooks.Event) (rep *generate.Report, head, branch string, err error) {
+	pinnedHead, pinnedBranch := "", ""
+	if triggerEv != nil {
+		pinnedHead = strings.TrimSpace(triggerEv.Head)
+		pinnedBranch = strings.TrimSpace(triggerEv.Branch)
+	}
+	eng, head, branch, cleanup, err := openAutoEngineForCommit(ctx, root, pinnedHead, pinnedBranch)
 	if err != nil {
 		return nil, head, branch, err
 	}
 	defer cleanup()
 
+	syncCfg := wikisync.LoadEffectiveConfig(ctx, eng.P)
+	forceIDs := merge.ForceRegenerateIDs(eng.P.StateDir())
+
+	// Prevent an older background task from overwriting a newer Wiki version:
+	// if manifest.json already tracks a newer commit (same tree or descendant)
+	// and there are no forced-regeneration entries, skip cleanly.
+	if eng.P.Git != nil && head != "" && len(forceIDs) == 0 {
+		if m, mErr := wikisync.ReadManifest(wikisync.ManifestPath(eng.P.StoreDir())); mErr == nil && m != nil && m.Source.Commit != "" {
+			if m.Source.Commit != head && eng.P.Git.CommitExists(ctx, m.Source.Commit) && eng.P.Git.IsAncestor(ctx, head, m.Source.Commit) {
+				return &generate.Report{Operation: "auto-update", Started: time.Now().UTC()}, head, branch, nil
+			}
+		}
+	}
+
 	exec, err := buildExecutor(eng, cfg, cfgPath, runFlags{})
 	if err != nil {
 		return nil, head, branch, err
 	}
+	obsStore := observe.NewStore(eng.P.StateDir())
+	obsStore.SetPortableDir(eng.P.StoreDir())
+	obsStore.SetPortableAuthoritative(eng.P.Config.SyncEnabled())
+	hasSavedCatalog := false
+	if saved, rErr := obsStore.ReadCatalog(); rErr == nil && saved != nil && saved.Complete && saved.Language == eng.P.Config.Language && len(saved.Nodes) > 0 {
+		hasSavedCatalog = true
+	}
+	actions := map[string]bool{plan.ActionRefresh: true, plan.ActionExtend: true}
+	if hasSavedCatalog && syncCfg.AutoEvolve {
+		actions[plan.ActionCreate] = true
+	}
 	opts := generate.Options{
-		Executor:       exec,
-		Operation:      "auto-update",
-		Concurrency:    cfg.Concurrency,
-		Actions:        map[string]bool{plan.ActionRefresh: true, plan.ActionExtend: true},
-		PriceOverrides: cfg.Pricing,
+		Executor:           exec,
+		Operation:          "auto-update",
+		Concurrency:        cfg.Concurrency,
+		Actions:            actions,
+		ProgressiveCatalog: hasSavedCatalog,
+		EvolveCatalog:      hasSavedCatalog && syncCfg.AutoEvolve,
+		CreateOnlyEvolved:  true,
+		ForceIDs:           forceIDs,
+		PriceOverrides:     cfg.Pricing,
 	}
 	switch e := exec.(type) {
 	case *generate.ModelExecutor:
@@ -661,23 +727,61 @@ func runAutoAttempt(ctx context.Context, root string, cfg *userconfig.Config, cf
 		opts.Subscription = e.Subscription
 	}
 	rep, err = generate.Run(ctx, eng, opts)
+	if err == nil && rep != nil && rep.Failed == 0 && rep.Rejected == 0 && rep.Stopped == "" {
+		if len(forceIDs) > 0 {
+			var doneIDs []string
+			for _, tr := range rep.Tasks {
+				if tr.Status == generate.StatusPublished || tr.Status == generate.StatusUnchanged {
+					doneIDs = append(doneIDs, tr.ID)
+				}
+			}
+			_ = merge.RemoveForceRegenerate(eng.P.StateDir(), doneIDs)
+		}
+		if rep.Published > 0 || len(forceIDs) > 0 {
+			_, _ = wikisync.RefreshManifest(ctx, eng)
+		}
+		// Auto-push when this machine is explicitly authorized as publisher with autoPush
+		// and the captured source branch satisfies the branch allowlist.
+		if rep.Published > 0 && syncCfg.Role == wikisync.RolePublisher && syncCfg.AutoPush &&
+			syncCfg.Mode != wikisync.ModeLocal && hooks.MatchBranch(branch, syncCfg.HookBranches) {
+			if syncCfg.Mode == wikisync.ModeGitBranch || (syncCfg.Mode == wikisync.ModeInRepo && syncCfg.AutoCommitInRepo) {
+				if mainEng, mErr := engine.Open(ctx, root); mErr == nil {
+					_, _ = wikisync.Push(ctx, mainEng, wikisync.PushOptions{})
+					_ = mainEng.Close()
+				}
+			}
+		}
+	}
 	return rep, head, branch, err
 }
 
 // openAutoEngine opens an engine pinned to a temporary detached git worktree
-// at HEAD so concurrent edits or commits in the developer's main worktree
-// cannot trigger false agent_tree_modified failures while knowledge entries
-// and run state still target the canonical project. Falls back cleanly to the
-// main worktree if HEAD is unborn or worktree creation fails.
+// at HEAD.
 func openAutoEngine(ctx context.Context, root string) (*engine.Engine, string, string, func(), error) {
+	return openAutoEngineForCommit(ctx, root, "", "")
+}
+
+// openAutoEngineForCommit pins the temporary detached worktree to pinnedHead
+// (captured at hook trigger time) when available, falling back to current HEAD,
+// so switching branches immediately after `git merge` cannot hijack an in-flight
+// background update.
+func openAutoEngineForCommit(ctx context.Context, root, pinnedHead, pinnedBranch string) (*engine.Engine, string, string, func(), error) {
 	mainProj, err := project.Discover(ctx, root)
 	if err != nil {
 		return nil, "", "", nil, err
 	}
 	var head, branch string
 	if mainProj.Git != nil {
-		head = mainProj.Git.Head(ctx)
-		branch = mainProj.Git.Branch(ctx)
+		if pinnedHead != "" && mainProj.Git.CommitExists(ctx, pinnedHead) {
+			head = pinnedHead
+			branch = pinnedBranch
+			if branch == "" {
+				branch = mainProj.Git.Branch(ctx)
+			}
+		} else {
+			head = mainProj.Git.Head(ctx)
+			branch = mainProj.Git.Branch(ctx)
+		}
 	}
 	if mainProj.Git != nil && head != "" {
 		wtBase := filepath.Join(mainProj.StateDir(), "auto-worktrees")

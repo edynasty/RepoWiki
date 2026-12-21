@@ -16,8 +16,10 @@ import (
 	"github.com/edynasty/RepoWiki/internal/generate"
 	"github.com/edynasty/RepoWiki/internal/hooks"
 	"github.com/edynasty/RepoWiki/internal/llm"
+	"github.com/edynasty/RepoWiki/internal/merge"
 	"github.com/edynasty/RepoWiki/internal/observe"
 	"github.com/edynasty/RepoWiki/internal/plan"
+	wikisync "github.com/edynasty/RepoWiki/internal/sync"
 	"github.com/edynasty/RepoWiki/internal/userconfig"
 )
 
@@ -145,12 +147,17 @@ func runTasks(ctx context.Context, env *Env, op string, actions map[string]bool,
 	if err != nil {
 		return err
 	}
+	var forceIDs []string
+	if op == "update" && len(rf.only) == 0 {
+		forceIDs = merge.ForceRegenerateIDs(eng.P.StateDir())
+	}
 	o := generate.Options{
 		Operation: op, Actions: actions, Only: rf.only, MaxTasks: rf.maxTasks,
 		Concurrency: rf.concurrency, Strategy: strategy, DryRun: rf.dryRun,
 		OverviewFirst: rf.overviewFirst, ProgressiveCatalog: rf.progressiveCatalog,
 		CatalogMaxDepth: rf.catalogDepth, ReplanCatalog: rf.replanCatalog,
 		EvolveCatalog: rf.evolveCatalog, NoEvolveCatalog: rf.noEvolveCatalog,
+		ForceIDs:      forceIDs,
 		ContextTokens: rf.contextTokens, MaxReadLines: rf.maxReadLines, MaxToolBytes: rf.maxToolBytes,
 		CustomPrompt:   customPrompt,
 		PriceOverrides: cfg.Pricing,
@@ -249,6 +256,20 @@ func runTasks(ctx context.Context, env *Env, op string, actions map[string]bool,
 	}
 	if err != nil {
 		return err
+	}
+	if !rep.DryRun && (rep.Published > 0 || rep.Unchanged > 0) {
+		var doneIDs []string
+		for _, tr := range rep.Tasks {
+			if tr.Status == generate.StatusPublished || tr.Status == generate.StatusUnchanged {
+				doneIDs = append(doneIDs, tr.ID)
+			}
+		}
+		if len(doneIDs) > 0 {
+			_ = merge.RemoveForceRegenerate(eng.P.StateDir(), doneIDs)
+		}
+		if rep.Published > 0 {
+			_, _ = wikisync.RefreshManifest(ctx, eng)
+		}
 	}
 	markRunComplete(ctx, eng, op, seq, rep, rf)
 	if outputErr != nil {

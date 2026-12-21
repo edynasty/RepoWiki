@@ -34,10 +34,11 @@ type EntryRef struct {
 	Summary   string          `json:"summary,omitempty"`
 	Basis     knowledge.Basis `json:"basis,omitempty"`
 	Freshness evidence.State  `json:"freshness"`
+	Preview   bool            `json:"preview,omitempty"`
 }
 
 func (e *Engine) ref(_ context.Context, it *Item, withSummary bool) EntryRef {
-	r := EntryRef{ID: it.ID, Kind: it.Entry.Kind, Title: it.Entry.Title, Basis: it.Entry.Basis, Freshness: e.FreshnessSources(it).State}
+	r := EntryRef{ID: it.ID, Kind: it.Entry.Kind, Title: it.Entry.Title, Basis: it.Entry.Basis, Freshness: e.FreshnessSources(it).State, Preview: it.Preview}
 	if withSummary {
 		r.Summary = it.Entry.Summary
 	}

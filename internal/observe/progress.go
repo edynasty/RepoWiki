@@ -6,8 +6,10 @@ import (
 	"io/fs"
 	"math"
 	"os"
+	"path/filepath"
 	"time"
 
+	"github.com/edynasty/RepoWiki/internal/atomicfs"
 	"github.com/edynasty/RepoWiki/internal/fsx"
 )
 
@@ -98,14 +100,15 @@ type CatalogNode struct {
 // worktree so Pause/Resume and single-entry generation reuse the exact same
 // multi-level tree without re-running catalog discovery.
 type CatalogPlan struct {
-	SchemaVersion int           `json:"schema_version"`
-	Language      string        `json:"language"`
-	Commit        string        `json:"commit,omitempty"`
-	MaxDepth      int           `json:"max_depth"`
-	BuiltDepth    int           `json:"built_depth"`
-	Complete      bool          `json:"complete"`
-	Updated       time.Time     `json:"updated"`
-	Nodes         []CatalogNode `json:"nodes"`
+	SchemaVersion  int           `json:"schema_version"`
+	Language       string        `json:"language"`
+	Commit         string        `json:"commit,omitempty"`
+	MaxDepth       int           `json:"max_depth"`
+	BuiltDepth     int           `json:"built_depth"`
+	Complete       bool          `json:"complete"`
+	CatalogVersion int           `json:"catalog_version,omitempty"`
+	Updated        time.Time     `json:"updated"`
+	Nodes          []CatalogNode `json:"nodes"`
 }
 
 // CatalogDriftModule describes a baseline code module not covered by any node
@@ -227,7 +230,8 @@ func (s *Store) ReadProgress() (*ProgressSnapshot, error) {
 }
 
 // WriteCatalog atomically persists the progressive hierarchical catalog plan in
-// the worktree state directory (outside the repository working tree).
+// the worktree state directory and, when configured, mirrors it cleanly to
+// <portableDir>/catalog.json so teams sharing Wiki over Git keep the catalog.
 func (s *Store) WriteCatalog(cat CatalogPlan) error {
 	state, err := s.OpenState(true)
 	if err != nil {
@@ -235,24 +239,30 @@ func (s *Store) WriteCatalog(cat CatalogPlan) error {
 	}
 	defer state.Close()
 	cat.SchemaVersion = SchemaVersion
+	if cat.CatalogVersion <= 0 {
+		if prev, _ := s.readLocalCatalog(state); prev != nil && prev.CatalogVersion > 0 {
+			cat.CatalogVersion = prev.CatalogVersion + 1
+		} else {
+			cat.CatalogVersion = 1
+		}
+	}
 	cat.Updated = time.Now().UTC()
 	if cat.Nodes == nil {
 		cat.Nodes = []CatalogNode{}
 	}
-	return writeRecord(state, catalogFileName, cat, maxProgressRecord)
+	if err := writeRecord(state, catalogFileName, cat, maxProgressRecord); err != nil {
+		return err
+	}
+	if s.portableDir != "" {
+		if data, mErr := json.MarshalIndent(cat, "", "  "); mErr == nil {
+			_ = os.MkdirAll(s.portableDir, 0o755)
+			_ = atomicfs.WriteFile(filepath.Join(s.portableDir, catalogFileName), append(data, '\n'), 0o644)
+		}
+	}
+	return nil
 }
 
-// ReadCatalog reads the saved hierarchical catalog plan for this worktree, or
-// returns (nil, nil) if none has been planned yet.
-func (s *Store) ReadCatalog() (*CatalogPlan, error) {
-	state, err := s.OpenState(false)
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	defer state.Close()
+func (s *Store) readLocalCatalog(state *os.Root) (*CatalogPlan, error) {
 	data, err := fsx.ReadRegularInRoot(state, catalogFileName, maxProgressRecord)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -268,4 +278,62 @@ func (s *Store) ReadCatalog() (*CatalogPlan, error) {
 		cat.Nodes = []CatalogNode{}
 	}
 	return &cat, nil
+}
+
+func (s *Store) readPortableCatalog() (*CatalogPlan, error) {
+	if s.portableDir == "" {
+		return nil, nil
+	}
+	data, err := os.ReadFile(filepath.Join(s.portableDir, catalogFileName))
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if len(data) > maxProgressRecord {
+		return nil, nil
+	}
+	var cat CatalogPlan
+	if err := json.Unmarshal(data, &cat); err != nil {
+		return nil, err
+	}
+	if cat.Nodes == nil {
+		cat.Nodes = []CatalogNode{}
+	}
+	return &cat, nil
+}
+
+// ReadCatalog reads the saved hierarchical catalog plan for this worktree, or
+// returns (nil, nil) if none has been planned yet. When portableDir is set,
+// <portableDir>/catalog.json is consulted and hydrated into local StateDir
+// cache; when portableAuth is true, the portable copy is authoritative.
+func (s *Store) ReadCatalog() (*CatalogPlan, error) {
+	var localCat *CatalogPlan
+	state, err := s.OpenState(false)
+	if err == nil {
+		localCat, err = s.readLocalCatalog(state)
+		state.Close()
+		if err != nil {
+			localCat = nil
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+
+	portableCat, _ := s.readPortableCatalog()
+
+	switch {
+	case portableCat == nil && localCat == nil:
+		return nil, nil
+	case portableCat != nil && (s.portableAuth || localCat == nil || portableCat.Updated.After(localCat.Updated)):
+		// Best-effort hydrate local StateDir cache.
+		if st, oErr := s.OpenState(true); oErr == nil {
+			_ = writeRecord(st, catalogFileName, *portableCat, maxProgressRecord)
+			st.Close()
+		}
+		return portableCat, nil
+	default:
+		return localCat, nil
+	}
 }

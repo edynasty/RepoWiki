@@ -88,6 +88,8 @@ func (r *relatedResolver) known(id string) bool {
 			}
 		}
 		st := observe.NewWorktreeStore(r.e.P.Home, filepath.Base(r.e.P.StateDir()))
+		st.SetPortableDir(r.e.P.StoreDir())
+		st.SetPortableAuthoritative(r.e.P.Config.SyncEnabled())
 		if cat, err := st.ReadCatalog(); err == nil && cat != nil {
 			for _, n := range cat.Nodes {
 				if n.ID != "" {

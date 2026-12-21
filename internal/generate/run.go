@@ -100,6 +100,13 @@ type Options struct {
 	// newly added uncovered modules and prune obsolete chapters without wiping
 	// untouched existing entries.
 	EvolveCatalog bool
+	// CreateOnlyEvolved, when true alongside EvolveCatalog, creates ONLY the
+	// chapters newly added by catalog evolution instead of backfilling
+	// previously ungenerated/paused chapters.
+	CreateOnlyEvolved bool
+	// ForceIDs forces the named existing entry IDs to be refreshed even when
+	// their source file hashes did not change (e.g. post-conflict regeneration).
+	ForceIDs []string
 	// NoEvolveCatalog keeps a saved progressive catalog frozen during
 	// `update --create` instead of automatically evolving it on structural drift.
 	NoEvolveCatalog bool
@@ -199,6 +206,8 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 	}
 	rep := &Report{Run: newRunID(), Operation: o.Operation, Started: time.Now().UTC(), DryRun: o.DryRun, Strategy: strategy, Tasks: []TaskReport{}}
 	obsStore := observe.NewWorktreeStore(eng.P.Home, filepath.Base(eng.P.StateDir()))
+	obsStore.SetPortableDir(eng.P.StoreDir())
+	obsStore.SetPortableAuthoritative(eng.P.Config.SyncEnabled())
 	if o.Executor != nil {
 		rep.Executor = observe.SafeExecutorLabel(o.Executor.Name())
 	}
@@ -299,7 +308,7 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 			}
 		}
 
-		if cat == nil && (o.Operation != "update" || o.Actions[plan.ActionCreate] || o.EvolveCatalog) {
+		if cat == nil && !o.CreateOnlyEvolved && (o.Operation != "update" || o.Actions[plan.ActionCreate] || o.EvolveCatalog) {
 			if completer, ok := o.Executor.(TextCompleter); ok {
 				if projectFiles, fErr := eng.ProjectFiles(ctx); fErr == nil && len(projectFiles) > 0 {
 					cacheKey := buildPromptCacheKey(eng.P.PromptCacheRoot(), eng.P.Name(), eng.P.Config.Language, rep.Executor, "catalog", o.CustomPrompt)
@@ -394,6 +403,7 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 			}
 		}
 
+		evolvedAdded := map[string]bool{}
 		evolvedUpdated := map[string]bool{}
 		evolvedRemoved := map[string]bool{}
 		evolvedRefreshOverview := false
@@ -510,6 +520,9 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 						if evErr == nil && evRes != nil && evRes.Catalog != nil && (len(evRes.AddedIDs) > 0 || len(evRes.UpdatedIDs) > 0 || len(evRes.RemovedIDs) > 0) {
 							cat = evRes.Catalog
 							_ = obsStore.WriteCatalog(*cat)
+							for _, id := range evRes.AddedIDs {
+								evolvedAdded[id] = true
+							}
 							for _, id := range evRes.UpdatedIDs {
 								evolvedUpdated[id] = true
 							}
@@ -555,6 +568,7 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 			// When regenerating or extending an entry that already exists on
 			// disk, mark it ActionRefresh/ActionExtend so publication uses the
 			// current revision instead of failing with a create-conflict.
+			filteredCatTasks := make([]plan.Task, 0, len(catTasks))
 			for i := range catTasks {
 				if existingSet[catTasks[i].ID] {
 					if evolvedUpdated[catTasks[i].ID] {
@@ -562,8 +576,15 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 					} else {
 						catTasks[i].Action = plan.ActionRefresh
 					}
+					filteredCatTasks = append(filteredCatTasks, catTasks[i])
+					continue
 				}
+				if o.CreateOnlyEvolved && !evolvedAdded[catTasks[i].ID] {
+					continue
+				}
+				filteredCatTasks = append(filteredCatTasks, catTasks[i])
 			}
+			catTasks = filteredCatTasks
 			// Preserve refresh/extend tasks detected by the baseline planner.
 			seenTask := make(map[string]bool, len(catTasks))
 			for _, ct := range catTasks {
@@ -576,6 +597,41 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 				}
 			}
 			allPlanned = catTasks
+		}
+	}
+
+	// Ensure forced-regeneration entry IDs (e.g. from AI-managed merge conflicts)
+	// are always scheduled for refresh even if source hashes appear unchanged.
+	if len(o.ForceIDs) > 0 {
+		seenPlanned := make(map[string]bool, len(allPlanned))
+		for _, t := range allPlanned {
+			seenPlanned[t.ID] = true
+		}
+		existingByID := make(map[string]*engine.Item, len(existingItems))
+		for _, it := range existingItems {
+			if it.Err == nil && it.Entry != nil {
+				existingByID[it.Entry.ID] = it
+			}
+		}
+		for _, fid := range o.ForceIDs {
+			fid = strings.TrimSpace(fid)
+			if fid == "" || seenPlanned[fid] {
+				continue
+			}
+			it, ok := existingByID[fid]
+			if !ok {
+				continue
+			}
+			seenPlanned[fid] = true
+			allPlanned = append(allPlanned, plan.Task{
+				ID:     it.Entry.ID,
+				Kind:   it.Entry.Kind,
+				Action: plan.ActionRefresh,
+				Phase:  1,
+				Title:  it.Entry.Title,
+				Scope:  it.Entry.Scope,
+				Read:   it.Entry.SourcePaths(),
+			})
 		}
 	}
 

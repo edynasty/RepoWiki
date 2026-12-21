@@ -18,12 +18,13 @@ import (
 
 // Event is one recorded git event.
 type Event struct {
-	Seq    int64     `json:"seq"`
-	Time   time.Time `json:"time"`
-	Event  string    `json:"event"`
-	Head   string    `json:"head,omitempty"`
-	Prev   string    `json:"prev,omitempty"`
-	Branch string    `json:"branch,omitempty"`
+	Seq        int64     `json:"seq"`
+	Time       time.Time `json:"time"`
+	Event      string    `json:"event"`
+	Head       string    `json:"head,omitempty"`
+	Prev       string    `json:"prev,omitempty"`
+	Branch     string    `json:"branch,omitempty"`
+	SourceTree string    `json:"sourceTree,omitempty"`
 	// Detail is the hook's qualifier: amend or rebase for post-rewrite,
 	// squash for post-merge.
 	Detail string `json:"detail,omitempty"`
@@ -396,6 +397,7 @@ type Summary struct {
 	// projects of the repository but not this one.
 	Covers     bool        `json:"coversProject"`
 	Dir        string      `json:"dir"`
+	Branches   []string    `json:"branches,omitempty"`
 	LastEvent  *Event      `json:"lastEvent,omitempty"`
 	LastUpdate *Mark       `json:"lastUpdate,omitempty"`
 	Auto       *AutoResult `json:"lastAuto,omitempty"`
@@ -404,7 +406,7 @@ type Summary struct {
 // Summarize combines the hook files and the journal of one project.
 func Summarize(st *State, rel string, j Journal) *Summary {
 	s := &Summary{Mode: st.Mode(), Complete: st.Complete(), Covers: st.Covers(rel), Dir: st.Dir,
-		LastUpdate: j.LoadMark(), Auto: j.LoadAuto()}
+		Branches: st.Branches, LastUpdate: j.LoadMark(), Auto: j.LoadAuto()}
 	if s.Mode == "" {
 		s.Mode = "none"
 	}

@@ -51,6 +51,37 @@ type Config struct {
 	// Modules overrides automatic module discovery with explicit path globs
 	// (one module per glob match directory).
 	Modules []string `yaml:"modules,omitempty"`
+	// Sync holds team-shared Wiki storage topology (storage mode, target
+	// branch/remote, source branch). Per-machine authorization (role, auto-push,
+	// auto-update) lives strictly in local state/git config, never here.
+	Sync *SyncConfig `yaml:"sync,omitempty"`
+}
+
+// SyncConfig holds team-shared Git Wiki synchronization topology stored in
+// .rwiki/config.yaml.
+type SyncConfig struct {
+	// Mode is "local", "in-repo", or "git-branch".
+	Mode string `yaml:"mode,omitempty" json:"mode,omitempty"`
+	// TargetType is "same-repo-branch" or "external-repo" (for git-branch mode).
+	TargetType string `yaml:"target_type,omitempty" json:"targetType,omitempty"`
+	// Remote is the Git remote name for same-repo-branch (default "origin").
+	Remote string `yaml:"remote,omitempty" json:"remote,omitempty"`
+	// RemoteURL is the external Git repository URL for external-repo mode.
+	RemoteURL string `yaml:"remote_url,omitempty" json:"remoteUrl,omitempty"`
+	// Branch is the dedicated Wiki branch name (default "rwiki-docs").
+	Branch string `yaml:"branch,omitempty" json:"branch,omitempty"`
+	// SourceBranch is the primary code branch the Wiki tracks (default "main").
+	SourceBranch string `yaml:"source_branch,omitempty" json:"sourceBranch,omitempty"`
+	// HookBranches lists recommended branch patterns for auto-updates.
+	HookBranches []string `yaml:"hook_branches,omitempty" json:"hookBranches,omitempty"`
+}
+
+// SyncEnabled reports whether this project has shared Git sync configured.
+func (c *Config) SyncEnabled() bool {
+	if c == nil || c.Sync == nil {
+		return false
+	}
+	return c.Sync.Mode == "in-repo" || c.Sync.Mode == "git-branch"
 }
 
 // DefaultConfig is used for an uninitialised project.

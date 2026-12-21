@@ -82,7 +82,10 @@ func openRunHistory(ctx context.Context, env *Env) (*observe.Store, error) {
 	if err := p.Require(); err != nil {
 		return nil, err
 	}
-	return observe.NewWorktreeStore(p.Home, filepath.Base(p.StateDir())), nil
+	st := observe.NewWorktreeStore(p.Home, filepath.Base(p.StateDir()))
+	st.SetPortableDir(p.StoreDir())
+	st.SetPortableAuthoritative(p.Config.SyncEnabled())
+	return st, nil
 }
 
 // cmdRuns implements the read-only `rwiki runs` command family:
