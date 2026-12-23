@@ -752,7 +752,7 @@ func TestPresetsDisableProjectConfiguration(t *testing.T) {
 		"codex":    {"--ignore-rules"},
 		"opencode": {"--pure"},
 		"omp":      {"--no-tools", "--no-rules", "--no-context-files"},
-		"agy":      {"--disable-slash-commands"},
+		"agy":      {"--disable-slash-commands", "--settings", `"mcp(*)"`},
 	}
 	for name, flags := range want {
 		joined := strings.Join(Presets[name].Command, " ")

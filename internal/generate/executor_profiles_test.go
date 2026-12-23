@@ -3,6 +3,7 @@ package generate
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -323,7 +324,7 @@ func TestBuildAgentSpecCapabilitiesAndNoSilentIgnore(t *testing.T) {
 	if agySpec.OutputFormat != "agy-json" {
 		t.Errorf("agy OutputFormat = %q, want agy-json", agySpec.OutputFormat)
 	}
-	for _, want := range []string{"--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands", "--model", "gemini-4-carbon", "--effort", "low"} {
+	for _, want := range []string{"--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands", "--settings", agyReadOnlySettings, "--model", "gemini-4-carbon", "--effort", "low"} {
 		if !slices.Contains(agySpec.Command, want) {
 			t.Errorf("agy spec %v missing %q", agySpec.Command, want)
 		}
@@ -403,8 +404,17 @@ func TestParseCodexAndOMPTelemetry(t *testing.T) {
 	if !rAGY.Parsed || rAGY.ObservedModel != "gemini-4-carbon" || rAGY.SessionID != "conv-1" ||
 		rAGY.ObservedModelRequests != 2 || rAGY.ObservedToolCalls != 1 || rAGY.Text != "final answer" ||
 		rAGY.Usage.PromptTokens != 4000 || rAGY.Usage.CachedTokens != 1800 || rAGY.Usage.CompletionTokens != 120 ||
-		rAGY.Usage.ReasoningTokens != 50 || !rAGY.Usage.CacheMeasured || rAGY.UsagePartial {
+		rAGY.Usage.ReasoningTokens != 50 || !rAGY.Usage.CacheMeasured || rAGY.UsagePartial || rAGY.ResultError != "" {
 		t.Fatalf("agy telemetry = %+v", rAGY)
+	}
+
+	agyErrStream := strings.Join([]string{
+		`{"event":"init","conversation_id":"conv-err","init":{"model":"gemini-4-carbon","cwd":"/tmp"}}`,
+		`{"event":"result","result":{"conversation_id":"conv-err","status":"ERROR","response":"","error":"permission denied for mcp","num_turns":1}}`,
+	}, "\n")
+	rAGYErr := parseAgentOutputDetail("agy-json", []byte(agyErrStream))
+	if rAGYErr.ResultError != "permission denied for mcp" || !rAGYErr.UsagePartial {
+		t.Fatalf("agy error telemetry = %+v, want ResultError and UsagePartial", rAGYErr)
 	}
 }
 
@@ -468,6 +478,39 @@ printf '%s\n' \
 	}
 	if gotModel := a.Meta().ObservedModel; gotModel != "gemini-4-neon" {
 		t.Fatalf("ObservedModel = %q, want gemini-4-neon", gotModel)
+	}
+}
+
+func TestAgentExecutorAGYResultErrorSurfacesFailure(t *testing.T) {
+	if _, err := os.Stat("/bin/sh"); err != nil {
+		t.Skip("requires /bin/sh fixture")
+	}
+	dir := t.TempDir()
+	script := filepath.Join(dir, "fake-agy-err.sh")
+	body := `#!/bin/sh
+set -eu
+cat >/dev/null
+printf '%s\n' \
+  '{"event":"init","conversation_id":"conv-fail","init":{"model":"gemini-4-neon"}}' \
+  '{"event":"result","result":{"conversation_id":"conv-fail","status":"ERROR","response":"","error":"permission denied for mcp","num_turns":1}}'
+`
+	if err := os.WriteFile(script, []byte(body), 0700); err != nil {
+		t.Fatal(err)
+	}
+	a, err := NewAgentExecutor("agy", userconfig.Agent{
+		Command:      []string{script},
+		OutputFormat: "agy-json",
+	}, dir, llm.NewMeter(llm.Budget{}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = a.invoke(context.Background(), "hello", nil)
+	if err == nil {
+		t.Fatal("expected agent_session_failed error, got nil")
+	}
+	var af *agentFailure
+	if !errors.As(err, &af) || af.code != "agent_session_failed" || !strings.Contains(af.message, "permission denied for mcp") {
+		t.Fatalf("unexpected error = %v (%T), want agent_session_failed with permission denied message", err, err)
 	}
 }
 

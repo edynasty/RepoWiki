@@ -168,6 +168,7 @@ func AgentStaticPrefix(r *Request) string {
 	var b strings.Builder
 	b.WriteString("You are writing one knowledge entry for RepoWiki, the project knowledge base coding agents read before they change a codebase. Investigate the project in the current directory with read-only tools and reply with the entry.\n\n")
 	b.WriteString("Do not modify, create or delete any file and do not run commands that change state: RepoWiki validates and publishes your reply itself. Existing knowledge entries are the files .rwiki/knowledge/<id>.md.\n\n")
+	b.WriteString("Tool rules: use ONLY built-in read-only file/search tools (such as read_file/view_file, grep_search, find_by_name, list_dir). Do NOT call external MCP tools (mcp_*) or shell commands: non-interactive read-only runs deny them.\n\n")
 	readLines := 150
 	if r != nil && r.MaxReadLines > 0 {
 		readLines = r.MaxReadLines

@@ -273,6 +273,14 @@ func (s *modelSession) run(ctx context.Context, o llm.LoopOptions) (string, erro
 
 // ---- External agent executor ----
 
+// agyReadOnlySettings explicitly denies MCP, shell command, and file-write
+// permissions in headless agy runs. In agy >= 1.6.3 stream-json mode, tools
+// governed by "ask" abort the turn immediately when no interactive approver is
+// attached, whereas explicit "deny" rules enforce read-only execution and
+// return a recoverable tool error so the model falls back to built-in
+// read-only file/search tools.
+const agyReadOnlySettings = `{"permissions":{"deny":["mcp(*)","command(*)","write_file(*)"]}}`
+
 // Presets are the built-in headless commands of supported agents. Each runs
 // the agent in its read-only mode and, where the agent's own --help documents
 // such a flag, disables discovery of project configuration that could execute
@@ -282,7 +290,7 @@ func (s *modelSession) run(ctx context.Context, o llm.LoopOptions) (string, erro
 // checks afterwards that the work tree did not change.
 //
 // Flags were verified against installed binaries on 2026-12-02 (codex-cli
-// 0.172.0, omp/19.4.1, opencode 1.18.32) and 2026-12-15 (agy 1.5.31). claude
+// 0.172.0, omp/19.4.1, opencode 1.18.32) and 2026-12-23 (agy 1.6.3). claude
 // and cursor are not installed here, so their presets carry minimal documented
 // flags.
 var Presets = map[string]userconfig.Agent{
@@ -297,7 +305,7 @@ var Presets = map[string]userconfig.Agent{
 		OutputFormat: "omp-json",
 	},
 	"agy": {
-		Command:      []string{"agy", "--mode", "plan", "--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands"},
+		Command:      []string{"agy", "--mode", "plan", "--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands", "--settings", agyReadOnlySettings},
 		OutputFormat: "agy-json",
 	},
 	"cursor": {Command: []string{"cursor-agent", "-p", "--mode", "ask", "--output-format", "text", "--workspace", "{dir}", "{prompt}"}},
@@ -1003,9 +1011,15 @@ func (a *AgentExecutor) invokeWithOptions(ctx context.Context, opts agentInvokeO
 	if runErr != nil {
 		var exit *exec.ExitError
 		if errors.As(runErr, &exit) && exit.ExitCode() >= 0 {
+			if parsed.ResultError != "" {
+				return fail("agent_exit", fmt.Sprintf("agent process exited with status %d: %s", exit.ExitCode(), parsed.ResultError))
+			}
 			return fail("agent_exit", fmt.Sprintf("agent process exited with status %d", exit.ExitCode()))
 		}
 		return fail("agent_exit", "agent process failed")
+	}
+	if parsed.ResultError != "" && strings.TrimSpace(parsed.Text) == "" {
+		return fail("agent_session_failed", parsed.ResultError)
 	}
 	if stdout.truncated {
 		return fail("agent_stdout_limit", "agent stdout exceeded its size limit")

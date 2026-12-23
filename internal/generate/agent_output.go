@@ -25,6 +25,7 @@ type agentParseResult struct {
 	UsageKnown            bool
 	UsagePartial          bool
 	StreamError           string
+	ResultError           string
 }
 
 // agentStreamCallbacks receives real-time parsed events while an external agent
@@ -770,6 +771,12 @@ func (p *agentStreamParser) feedAGYLine(line []byte) {
 		}
 		status := "completed"
 		failed := res.Status != "" && !strings.EqualFold(res.Status, "SUCCESS")
+		if errMsg := strings.TrimSpace(res.Error); errMsg != "" {
+			failed = true
+			p.res.ResultError = errMsg
+		} else if failed && p.res.ResultError == "" {
+			p.res.ResultError = "agent session ended with status " + strings.TrimSpace(res.Status)
+		}
 		if failed {
 			status = "failed"
 			p.usagePartial = true
