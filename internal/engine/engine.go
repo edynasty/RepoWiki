@@ -16,6 +16,7 @@ import (
 	"github.com/edynasty/RepoWiki/internal/fsx"
 	"github.com/edynasty/RepoWiki/internal/index"
 	"github.com/edynasty/RepoWiki/internal/knowledge"
+	"github.com/edynasty/RepoWiki/internal/plan"
 	"github.com/edynasty/RepoWiki/internal/project"
 	"github.com/edynasty/RepoWiki/internal/store"
 )
@@ -39,6 +40,11 @@ type Engine struct {
 	invalid  []string
 	idxOnce  sync.Once
 	idx      *index.Index
+
+	filesMu     sync.Mutex
+	filesCached bool
+	files       []plan.File
+	filePaths   []string
 }
 
 // Item is a loaded entry file.
@@ -77,7 +83,7 @@ func OpenProject(p *project.Project) (*Engine, error) {
 		Root:  root,
 		Store: store.New(p.StoreDir(), filepath.Join(p.StateDir(), "backups")),
 	}
-	e.checker = &evidence.Checker{Root: root, Inventory: root.Files}
+	e.checker = &evidence.Checker{Root: root, Inventory: e.fileInventory}
 	if p.Initialized {
 		if err := e.Store.Recover(); err != nil {
 			root.Close()
@@ -102,7 +108,12 @@ func (e *Engine) Reset() {
 	e.loadOnce, e.idxOnce = sync.Once{}, sync.Once{}
 	e.loadErr = nil
 	e.items, e.byID, e.invalid, e.idx = nil, nil, nil, nil
-	e.checker = &evidence.Checker{Root: e.Root, Inventory: e.Root.Files}
+	e.filesMu.Lock()
+	e.filesCached = false
+	e.files = nil
+	e.filePaths = nil
+	e.filesMu.Unlock()
+	e.checker = &evidence.Checker{Root: e.Root, Inventory: e.fileInventory}
 }
 
 func (e *Engine) load() error {

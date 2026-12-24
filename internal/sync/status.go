@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/edynasty/RepoWiki/internal/engine"
+	"github.com/edynasty/RepoWiki/internal/evidence"
 	"github.com/edynasty/RepoWiki/internal/flock"
 	"github.com/edynasty/RepoWiki/internal/fsx"
 	"github.com/edynasty/RepoWiki/internal/generate"
@@ -40,6 +41,8 @@ const (
 type StatusOptions struct {
 	// CheckRemote queries remote refs via `git ls-remote` (slower, network).
 	CheckRemote bool
+	// Fast skips the full-repository plan and module-drift scan for fast UI status checks.
+	Fast bool
 }
 
 // StatusReport is the complete machine- and human-readable output of `rwiki sync status`.
@@ -243,33 +246,47 @@ func InspectStatus(ctx context.Context, eng *engine.Engine, opts StatusOptions) 
 		}
 	}
 
-	if planRes, err := eng.Plan(ctx, false); err == nil && planRes != nil {
-		obsStore := observe.NewWorktreeStore(p.Home, filepath.Base(p.StateDir()))
-		obsStore.SetPortableDir(p.StoreDir())
-		obsStore.SetPortableAuthoritative(p.Config.SyncEnabled())
-		if cat, cErr := obsStore.ReadCatalog(); cErr == nil && cat != nil && cat.Complete && len(cat.Nodes) > 0 {
-			if files, fErr := eng.ProjectFiles(ctx); fErr == nil {
-				drift := generate.DetectCatalogDrift(cat, files, planRes)
-				rep.NewModules = len(drift.UncoveredModules)
-			}
-		} else {
-			missing := 0
-			for _, t := range planRes.Tasks {
-				if t.Action == plan.ActionCreate {
-					missing++
+	if !opts.Fast {
+		if planRes, err := eng.Plan(ctx, false); err == nil && planRes != nil {
+			obsStore := observe.NewWorktreeStore(p.Home, filepath.Base(p.StateDir()))
+			obsStore.SetPortableDir(p.StoreDir())
+			obsStore.SetPortableAuthoritative(p.Config.SyncEnabled())
+			if cat, cErr := obsStore.ReadCatalog(); cErr == nil && cat != nil && cat.Complete && len(cat.Nodes) > 0 {
+				if files, fErr := eng.ProjectFiles(ctx); fErr == nil {
+					drift := generate.DetectCatalogDrift(cat, files, planRes)
+					rep.NewModules = len(drift.UncoveredModules)
 				}
+			} else {
+				missing := 0
+				for _, t := range planRes.Tasks {
+					if t.Action == plan.ActionCreate {
+						missing++
+					}
+				}
+				rep.NewModules = missing
 			}
-			rep.NewModules = missing
+			if rep.OnSourceBranch && rep.AffectedPages == 0 {
+				stale := 0
+				for _, t := range planRes.Tasks {
+					if t.Action == plan.ActionRefresh || t.Action == plan.ActionExtend {
+						stale++
+						rep.AffectedEntries = append(rep.AffectedEntries, t.ID)
+					}
+				}
+				rep.AffectedPages = stale
+			}
 		}
-		if rep.OnSourceBranch && rep.AffectedPages == 0 {
-			stale := 0
-			for _, t := range planRes.Tasks {
-				if t.Action == plan.ActionRefresh || t.Action == plan.ActionExtend {
-					stale++
-					rep.AffectedEntries = append(rep.AffectedEntries, t.ID)
+	} else if rep.OnSourceBranch && rep.AffectedPages == 0 {
+		if items, iErr := eng.Items(); iErr == nil {
+			for _, it := range items {
+				if it.Err != nil || it.Entry == nil || !it.Entry.Managed {
+					continue
+				}
+				if f := eng.FreshnessSources(it); f.State == evidence.Stale {
+					rep.AffectedEntries = append(rep.AffectedEntries, it.ID)
 				}
 			}
-			rep.AffectedPages = stale
+			rep.AffectedPages = len(rep.AffectedEntries)
 		}
 	}
 

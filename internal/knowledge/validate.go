@@ -70,7 +70,7 @@ const (
 	MaxTags         = 16
 	WarnBodyBytes   = 24 << 10
 	MaxBodyBytes    = 128 << 10
-	MaxSources      = 64
+	MaxSources      = 128
 )
 
 // Issues is a list of findings.

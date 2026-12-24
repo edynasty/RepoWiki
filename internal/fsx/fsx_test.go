@@ -658,6 +658,43 @@ func TestRootFilesLister(t *testing.T) {
 	}
 }
 
+func TestFilesWithSize(t *testing.T) {
+	dir := t.TempDir()
+	want := map[string][]byte{
+		"a.txt":     []byte("hello"),
+		"sub/b.txt": []byte("world!!"),
+	}
+	for rel, content := range want {
+		full := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, content, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("SECRET=1"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(dir, "a.txt"), filepath.Join(dir, "link.txt")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	r := openRoot(t, dir, nil)
+	got, err := r.FilesWithSize(context.Background())
+	if err != nil {
+		t.Fatalf("FilesWithSize: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("FilesWithSize = %+v, want 2 entries", got)
+	}
+	if got[0].Path != "a.txt" || got[0].Size != int64(len(want["a.txt"])) {
+		t.Errorf("entry[0] = %+v, want {a.txt %d}", got[0], len(want["a.txt"]))
+	}
+	if got[1].Path != "sub/b.txt" || got[1].Size != int64(len(want["sub/b.txt"])) {
+		t.Errorf("entry[1] = %+v, want {sub/b.txt %d}", got[1], len(want["sub/b.txt"]))
+	}
+}
+
 func TestRootOpenMissingDir(t *testing.T) {
 	if _, err := Open(filepath.Join(t.TempDir(), "nope"), nil, nil); err == nil {
 		t.Error("Open accepted a missing directory")

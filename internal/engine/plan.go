@@ -9,20 +9,48 @@ import (
 	"github.com/edynasty/RepoWiki/internal/plan"
 )
 
-// ProjectFiles lists policy-allowed files with their sizes.
+// ProjectFiles lists policy-allowed files with their sizes, cached for the
+// lifetime of the Engine until Reset is called.
 func (e *Engine) ProjectFiles(ctx context.Context) ([]plan.File, error) {
-	paths, err := e.Root.Files(ctx)
+	e.filesMu.Lock()
+	if e.filesCached {
+		out := make([]plan.File, len(e.files))
+		copy(out, e.files)
+		e.filesMu.Unlock()
+		return out, nil
+	}
+	e.filesMu.Unlock()
+
+	entries, err := e.Root.FilesWithSize(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]plan.File, 0, len(paths))
-	for _, p := range paths {
-		info, err := e.Root.Stat(p)
-		if err != nil {
-			continue
-		}
-		out = append(out, plan.File{Path: p, Size: info.Size()})
+	files := make([]plan.File, len(entries))
+	paths := make([]string, len(entries))
+	for i, ent := range entries {
+		files[i] = plan.File{Path: ent.Path, Size: ent.Size}
+		paths[i] = ent.Path
 	}
+
+	e.filesMu.Lock()
+	e.files = files
+	e.filePaths = paths
+	e.filesCached = true
+	out := make([]plan.File, len(files))
+	copy(out, files)
+	e.filesMu.Unlock()
+	return out, nil
+}
+
+// fileInventory returns cached policy-allowed file paths for scope checks.
+func (e *Engine) fileInventory(ctx context.Context) ([]string, error) {
+	if _, err := e.ProjectFiles(ctx); err != nil {
+		return nil, err
+	}
+	e.filesMu.Lock()
+	out := make([]string, len(e.filePaths))
+	copy(out, e.filePaths)
+	e.filesMu.Unlock()
 	return out, nil
 }
 

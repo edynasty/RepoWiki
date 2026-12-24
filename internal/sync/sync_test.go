@@ -204,3 +204,42 @@ func TestGitBranchPushPullAndPreserveTeammatePages(t *testing.T) {
 		t.Fatalf("expected >=2 commits in rwiki-docs history, got %+v", hist)
 	}
 }
+
+func TestInspectStatusFast(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
+	t.Setenv("RWIKI_HOME", t.TempDir())
+
+	dir := testenv.GitProject(t, map[string]string{
+		"main.go": "package main\nfunc main() {}\n",
+	})
+	ctx := context.Background()
+	eng := testenv.Open(t, dir)
+	defer eng.Close()
+
+	staleEntry := "---\nid: overview\nkind: overview\ntitle: Overview\nbasis: source\nmanaged: true\nsources:\n  - path: main.go\n    hash: 0000000000000000\n---\n# Overview\n"
+	if err := os.WriteFile(filepath.Join(dir, ".rwiki/knowledge/overview.md"), []byte(staleEntry), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	eng.Reset()
+
+	rep, err := wikisync.InspectStatus(ctx, eng, wikisync.StatusOptions{Fast: true})
+	if err != nil {
+		t.Fatalf("InspectStatus(Fast): %v", err)
+	}
+	if rep.Pages != 1 {
+		t.Errorf("Pages = %d, want 1", rep.Pages)
+	}
+	if rep.WikiStorage != wikisync.ModeLocal {
+		t.Errorf("WikiStorage = %q, want %q", rep.WikiStorage, wikisync.ModeLocal)
+	}
+	if rep.SourceBranch == "" || rep.CurrentBranch == "" {
+		t.Errorf("expected non-empty branches, got source=%q current=%q", rep.SourceBranch, rep.CurrentBranch)
+	}
+	if rep.Status != wikisync.StatusOutdated {
+		t.Errorf("Status = %q, want %q", rep.Status, wikisync.StatusOutdated)
+	}
+	if rep.AffectedPages != 1 || len(rep.AffectedEntries) != 1 || rep.AffectedEntries[0] != "overview" {
+		t.Errorf("Affected = %d %v, want 1 [overview]", rep.AffectedPages, rep.AffectedEntries)
+	}
+}

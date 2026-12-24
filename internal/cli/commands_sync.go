@@ -47,6 +47,7 @@ func cmdSync(ctx context.Context, env *Env, args []string) error {
 func cmdSyncStatus(ctx context.Context, env *Env, args []string) error {
 	f := newFlags("sync status", 0, 0)
 	checkRemote := f.Bool("remote", "query remote branch ref via git ls-remote")
+	fast := f.Bool("fast", "skip full-repository plan scan for faster status checks")
 	if _, err := f.Parse(args); err != nil {
 		return err
 	}
@@ -55,7 +56,7 @@ func cmdSyncStatus(ctx context.Context, env *Env, args []string) error {
 		return err
 	}
 	defer eng.Close()
-	rep, err := wikisync.InspectStatus(ctx, eng, wikisync.StatusOptions{CheckRemote: *checkRemote})
+	rep, err := wikisync.InspectStatus(ctx, eng, wikisync.StatusOptions{CheckRemote: *checkRemote, Fast: *fast})
 	if err != nil {
 		return err
 	}

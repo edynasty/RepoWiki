@@ -321,6 +321,20 @@ func TestValidateStructure(t *testing.T) {
 		{"source-absolute-path", baseEntry(func(e *Entry) { e.Sources = []Source{{Path: "/etc/passwd"}} }), true, []string{CodeSourceInvalid}},
 		{"source-lines-on-url", baseEntry(func(e *Entry) { e.Sources = []Source{{URL: "https://x", Lines: Lines{From: 1, To: 2}}} }), true, []string{CodeSourceInvalid}},
 		{"source-bad-url", baseEntry(func(e *Entry) { e.Sources = []Source{{URL: "ftp://x"}} }), true, []string{CodeSourceInvalid}},
+		{"sources-at-65-allowed", baseEntry(func(e *Entry) {
+			e.Sources = make([]Source, 65)
+			e.Sources[0] = Source{Path: "a.go"}
+			for i := 1; i < len(e.Sources); i++ {
+				e.Sources[i] = Source{Note: "n"}
+			}
+		}), false, nil},
+		{"sources-at-limit-allowed", baseEntry(func(e *Entry) {
+			e.Sources = make([]Source, MaxSources)
+			e.Sources[0] = Source{Path: "a.go"}
+			for i := 1; i < len(e.Sources); i++ {
+				e.Sources[i] = Source{Note: "n"}
+			}
+		}), false, nil},
 		{"too-many-sources", baseEntry(func(e *Entry) {
 			e.Sources = make([]Source, MaxSources+1)
 			for i := range e.Sources {

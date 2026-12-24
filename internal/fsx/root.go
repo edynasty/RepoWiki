@@ -392,10 +392,30 @@ func (r *Root) ReadDir(rel string) ([]fs.DirEntry, error) {
 	return out, nil
 }
 
+// FileEntry is a policy-allowed regular file with its size in bytes.
+type FileEntry struct {
+	Path string
+	Size int64
+}
+
 // Files returns every policy-allowed regular file (relative, sorted). With a
 // lister (git) ignored files are already absent; otherwise the tree is walked
 // without following symlinks.
 func (r *Root) Files(ctx context.Context) ([]string, error) {
+	entries, err := r.FilesWithSize(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, len(entries))
+	for i, e := range entries {
+		out[i] = e.Path
+	}
+	return out, nil
+}
+
+// FilesWithSize returns every policy-allowed regular file with its byte size
+// (relative, sorted), capturing sizes during the single Lstat pass.
+func (r *Root) FilesWithSize(ctx context.Context) ([]FileEntry, error) {
 	var candidates []string
 	if r.lister != nil {
 		list, err := r.lister(ctx)
@@ -429,7 +449,7 @@ func (r *Root) Files(ctx context.Context) ([]string, error) {
 			return nil, err
 		}
 	}
-	out := make([]string, 0, len(candidates))
+	out := make([]FileEntry, 0, len(candidates))
 	verifiedDirs := map[string]bool{".": true}
 	verifyParentDirs := func(c string) bool {
 		dir := path.Dir(c)
@@ -506,9 +526,9 @@ func (r *Root) Files(ctx context.Context) ([]string, error) {
 		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
-		out = append(out, c)
+		out = append(out, FileEntry{Path: c, Size: info.Size()})
 	}
-	sort.Strings(out)
+	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out, nil
 }
 

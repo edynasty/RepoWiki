@@ -71,7 +71,7 @@ func TestSkillMaintenancePolicyContract(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"64 total sources",
+		"128 total sources",
 		"12–30",
 		"inline code spans",
 		"template/placeholder",

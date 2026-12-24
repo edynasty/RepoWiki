@@ -39,7 +39,7 @@ Entries are written only through publications
 | `basis` | no | What the content rests on: `source`, `documented`, `confirmed` or `inferred` (see `evidence.md`). Omitted means `inferred`: RepoWiki does not silently upgrade an unstated basis. |
 | `tags` | no | Up to 16 short search keywords. |
 | `scope` | no | Path globs this entry is responsible for (`internal/store/**`; the plan writes the equivalent `/internal/store/`). Used to find the entry for a file and to notice files added or removed later. |
-| `sources` | depends | Evidence, at most 64 entries in total (header sources plus citations folded from the body). Each item sets exactly one of `path` (with optional `lines: 12` or `lines: 12-40`), `url` or `note`. `basis: source` needs at least one `path`; `basis: documented` needs the document it was taken from (an ADR, design doc, README or URL), not code alone. |
+| `sources` | depends | Evidence, at most 128 entries in total (header sources plus citations folded from the body). Each item sets exactly one of `path` (with optional `lines: 12` or `lines: 12-40`), `url` or `note`. `basis: source` needs at least one `path`; `basis: documented` needs the document it was taken from (an ADR, design doc, README or URL), not code alone. |
 | `related` | no | Ids of related entries. |
 
 RepoWiki writes `schema`, `managed`, `origin`, `scope_state` and each source's
@@ -52,7 +52,7 @@ the current schema).
 ## Citations in the body
 
 Cite code inline; RepoWiki folds resolvable citations into `sources` (hard
-limit 64 total sources per entry; aim for 12–30 cohesive 15–80 line blocks
+limit 128 total sources per entry; aim for 12–30 cohesive 15–80 line blocks
 inside the entry's `scope`, and link other modules via `related:` instead of
 re-citing their internal files):
 

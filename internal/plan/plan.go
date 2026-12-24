@@ -236,7 +236,7 @@ func decisionID(adr string, taken map[string]bool) string {
 }
 
 func moduleBrief(m Module) string {
-	b := "Document this module concisely: its responsibility in one paragraph, the key files and types or functions (cite cohesive 15-80 line ranges), how it interacts with neighbouring parts (link other modules in related instead of reading or citing their internals), important mechanisms and data structures, configuration, error handling, and pitfalls for someone changing it. Read the listed files in scope first; stay within scope unless one immediate caller/interface file is strictly needed, and keep total citations around 12-30 (hard limit 64)."
+	b := "Document this module concisely: its responsibility in one paragraph, the key files and types or functions (cite cohesive 15-80 line ranges), how it interacts with neighbouring parts (link other modules in related instead of reading or citing their internals), important mechanisms and data structures, configuration, error handling, and pitfalls for someone changing it. Read the listed files in scope first; stay within scope unless one immediate caller/interface file is strictly needed, and keep total citations around 12-30 (hard limit 128)."
 	if m.Shallow {
 		b += " Only the files directly in " + m.Dir + " belong to this module; its subdirectories have their own entries."
 	}
