@@ -7,6 +7,24 @@ RepoWiki is pre-1.0: minor versions may change behavior and on-disk formats.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-24
+
+### Added
+
+- **Incremental catalog evolution and semantic mounting**: added progressive multi-level catalog evolution, single-entry semantic mounting, and catalog-aware context (`internal/generate/catalog.go`, commit `07c318b`).
+- **Dual-mode generic Git Wiki sync (`rwiki sync`)**: added `git-branch` and `in-repo` synchronization workflows, branch-scoped Git hooks, custom `rwiki` merge driver (`.gitattributes`), and branch preview support (commit `0de7839`).
+- **OMP prefix cache optimization & input-window tuning**: built-in `omp` preset shares `--prompt-cache-key` across sibling entry tasks, unblocks cold-start sibling workers on the first `EventAgentTurnCompleted` (`llm.SignalAttemptSettled`), runs catalog planning with `--no-tools`, lowers the default read target window to `min(80, max_read_lines)` with `read.summarize` enabled for bare reads, and sorts refresh diffs before task identity.
+- **AGY same-entry repair continuation**: built-in `agy` preset resumes single-entry repairs via explicit `--conversation <id>` (sending only repair feedback) with cumulative usage delta accounting and fail-closed invalidation on source drift, incomplete usage, or mismatched session IDs.
+
+### Fixed
+
+- Allow nested `kind:architecture` chapters to cover module scopes (commit `753adde`).
+- Harden `agy` 1.6.3 headless read-only permissions and error reporting (commit `6193b20`).
+
+### Documentation
+
+- Refreshed RepoWiki's self-hosted `.rwiki/knowledge/` catalog (77 fresh entries) and sync config, and updated `docs/AGENT_INTEGRATION.md` and `docs/CACHE_ARCHITECTURE.md`.
+
 ## [0.3.1] - 2026-12-16
 
 ### Fixed
