@@ -20,144 +20,156 @@ scope:
   - /internal/observe/
 sources:
   - path: internal/generate/executor.go
-    lines: 26-79
-    hash: 659a4fdf8fdfbb37
+    lines: 27-80
+    hash: eb4a903ff90b91c6
     anchor: da714ac0881b42ca
-  - path: internal/generate/executor.go
-    lines: 607-675
-    hash: 659a4fdf8fdfbb37
-    anchor: e2344b261c08d05b
-  - path: internal/generate/catalog.go
-    lines: 55-120
-    hash: 613b54824ba11d9c
-    anchor: 6c12d043481c2f3a
-  - path: internal/generate/prompt.go
-    lines: 109-263
-    hash: f953c655d7e1208e
-    anchor: cb0dff8c5eafeae9
-  - path: internal/generate/tools.go
-    lines: 541-600
-    hash: d3667a4978302c24
-    anchor: e507345734717cc4
-  - path: internal/llm/client.go
-    lines: 511-564
-    hash: 8836795506ff1c9d
-    anchor: 63ec2455c195ca74
-  - path: internal/llm/loop.go
-    lines: 111-168
-    hash: 96bc33852642d363
-    anchor: e2566bf243728b79
-  - path: internal/llm/loop.go
-    lines: 249-268
-    hash: 96bc33852642d363
-    anchor: 9bcc06477f71df99
-  - path: internal/observe/pricing.go
-    lines: 1-98
-    hash: 1253f40104fe402c
-    anchor: 5463294b10a7bbaa
-  - path: internal/observe/redact.go
-    lines: 11-95
-    hash: a027b13aee43b56a
-    anchor: 2f491854b7927c47
-  - path: internal/observe/store.go
-    lines: 20-73
-    hash: 8a0ee0f0a0ab5fd2
-    anchor: d8f90f04b014931d
-  - path: docs/AGENT_INTEGRATION.md
-    lines: 1-83
-    hash: df431bb70c1f78c7
-    anchor: 9033473327a65b8d
-  - path: docs/RUNTIME_OBSERVABILITY.md
-    lines: 1-83
-    hash: 55a483d73bb5ebde
-    anchor: aaedd1c5fb5c9600
   - path: docs/AGENT_INTEGRATION.md
     lines: 1-15
-    hash: df431bb70c1f78c7
+    hash: b9f12cd4706c2894
     anchor: d085ad35efbc2c11
   - path: docs/AGENT_INTEGRATION.md
     lines: 11-15
-    hash: df431bb70c1f78c7
+    hash: b9f12cd4706c2894
     anchor: 12ab1b4313e35f54
   - path: docs/AGENT_INTEGRATION.md
     lines: 57-87
-    hash: df431bb70c1f78c7
-    anchor: c2b80df791c8a4d4
+    hash: b9f12cd4706c2894
+    anchor: 29a046ae250307ea
   - path: internal/generate/executor.go
-    lines: 26-39
-    hash: 659a4fdf8fdfbb37
+    lines: 27-40
+    hash: eb4a903ff90b91c6
     anchor: 0bf322a27d57ad1f
   - path: internal/generate/executor.go
-    lines: 49-69
-    hash: 659a4fdf8fdfbb37
-    anchor: 7ca2e60ed7dc836f
+    lines: 50-77
+    hash: eb4a903ff90b91c6
+    anchor: afec8ac22a7cd618
   - path: internal/generate/executor.go
-    lines: 85-95
-    hash: 659a4fdf8fdfbb37
+    lines: 86-96
+    hash: eb4a903ff90b91c6
     anchor: e58166afbcc5a5a9
   - path: internal/generate/executor.go
-    lines: 451-477
-    hash: 659a4fdf8fdfbb37
-    anchor: d531d57991d541c0
+    lines: 485-512
+    hash: eb4a903ff90b91c6
+    anchor: ae8cf48325ba4c58
   - path: internal/generate/executor.go
-    lines: 581-605
-    hash: 659a4fdf8fdfbb37
-    anchor: 46acb5fe225622b3
+    lines: 637-662
+    hash: eb4a903ff90b91c6
+    anchor: 788f45c61b87b71c
   - path: internal/generate/executor.go
-    lines: 607-629
-    hash: 659a4fdf8fdfbb37
-    anchor: 8fc03377c98f62a5
+    lines: 633-635
+    hash: eb4a903ff90b91c6
+    anchor: 4287d81e27b4949c
   - path: internal/generate/executor.go
-    lines: 659-675
-    hash: 659a4fdf8fdfbb37
-    anchor: 7f543fadcb163d8b
+    lines: 799-829
+    hash: eb4a903ff90b91c6
+    anchor: e706199e9a77cc9a
   - path: internal/generate/executor.go
-    lines: 307-448
-    hash: 659a4fdf8fdfbb37
-    anchor: 56d9bd38dddde2e3
+    lines: 664-699
+    hash: eb4a903ff90b91c6
+    anchor: f1e8a60043503105
+  - path: internal/generate/executor.go
+    lines: 794-798
+    hash: eb4a903ff90b91c6
+    anchor: a9d783f0e1adde87
+  - path: internal/generate/executor.go
+    lines: 721-738
+    hash: eb4a903ff90b91c6
+    anchor: e35761030fd19e99
+  - path: internal/generate/executor.go
+    lines: 277-317
+    hash: eb4a903ff90b91c6
+    anchor: d09cc989bb7e1ce6
+  - path: internal/generate/executor.go
+    lines: 319-483
+    hash: eb4a903ff90b91c6
+    anchor: ab3b90d94359b8bc
+  - path: internal/generate/executor.go
+    lines: 870-880
+    hash: eb4a903ff90b91c6
+    anchor: e9f352dac5515d6b
+  - path: internal/generate/executor.go
+    lines: 1017-1045
+    hash: eb4a903ff90b91c6
+    anchor: c1af13f9b8c5914e
   - path: internal/generate/run.go
-    lines: 176-300
-    hash: a8ab681ac1207485
-    anchor: 6178799d1a4a9a59
+    lines: 1687-1734
+    hash: 9aeeaf8793b8d219
+    anchor: 80a934633e2f5c27
+  - path: internal/generate/run.go
+    lines: 1791-1803
+    hash: 9aeeaf8793b8d219
+    anchor: b268c7dd71a65aef
+  - path: internal/generate/run.go
+    lines: 194-315
+    hash: 9aeeaf8793b8d219
+    anchor: 9c95a5eb3dba6b6b
+  - path: internal/generate/run.go
+    lines: 759-771
+    hash: 9aeeaf8793b8d219
+    anchor: 811780f6d34f2edb
   - path: internal/generate/catalog.go
-    lines: 55-300
-    hash: 613b54824ba11d9c
-    anchor: ebba5033687ae511
+    lines: 56-301
+    hash: 25e25842ac2202a0
+    anchor: d29d3c1b1b902b22
+  - path: internal/generate/run.go
+    lines: 315-404
+    hash: 9aeeaf8793b8d219
+    anchor: b14bb0587ae4e096
+  - path: internal/generate/run.go
+    lines: 406-641
+    hash: 9aeeaf8793b8d219
+    anchor: e20fbbb5449aea42
   - path: internal/generate/catalog.go
-    lines: 306-343
-    hash: 613b54824ba11d9c
-    anchor: c5d40c6e5a7de7ae
+    lines: 307-365
+    hash: 25e25842ac2202a0
+    anchor: a71c42c6ebc36ac7
   - path: internal/generate/run.go
-    lines: 56-107
-    hash: a8ab681ac1207485
-    anchor: ac73fdee47f7281f
+    lines: 56-125
+    hash: 9aeeaf8793b8d219
+    anchor: 9f392d78d7bbf748
   - path: internal/generate/run.go
-    lines: 907-1024
-    hash: a8ab681ac1207485
-    anchor: adffe19669458ffa
+    lines: 1131-1251
+    hash: 9aeeaf8793b8d219
+    anchor: 0b319a2c16f0b637
   - path: internal/generate/prompt.go
-    lines: 109-114
-    hash: f953c655d7e1208e
-    anchor: 348d044062b789f8
+    lines: 114-130
+    hash: e03a3af0c64f4879
+    anchor: d2e674d2f1c1c053
+  - path: internal/generate/executor.go
+    lines: 238-249
+    hash: eb4a903ff90b91c6
+    anchor: f69fa077c0723e54
   - path: internal/generate/prompt.go
-    lines: 116-133
-    hash: f953c655d7e1208e
+    lines: 132-149
+    hash: e03a3af0c64f4879
     anchor: 8879d5fe56ae10f8
   - path: internal/generate/prompt.go
-    lines: 146-176
-    hash: f953c655d7e1208e
-    anchor: 7850d0611b9b35d7
+    lines: 162-168
+    hash: e03a3af0c64f4879
+    anchor: 2fc5ab76e2768255
   - path: internal/generate/prompt.go
-    lines: 187-255
-    hash: f953c655d7e1208e
-    anchor: 9e9e52c6d87fdb1a
+    lines: 162-222
+    hash: e03a3af0c64f4879
+    anchor: a08aff4c432268de
   - path: internal/generate/prompt.go
-    lines: 258-263
-    hash: f953c655d7e1208e
-    anchor: bc849a1b250e0c22
+    lines: 225-296
+    hash: e03a3af0c64f4879
+    anchor: 16ea09d02e729b1c
+  - path: internal/generate/run.go
+    lines: 1292-1300
+    hash: 9aeeaf8793b8d219
+    anchor: aa08fdbaa04e76af
+  - path: internal/generate/run.go
+    lines: 1330-1343
+    hash: 9aeeaf8793b8d219
+    anchor: cac0ee96a7e32e97
   - path: internal/generate/prompt.go
-    lines: 281-309
-    hash: f953c655d7e1208e
+    lines: 300-305
+    hash: e03a3af0c64f4879
+    anchor: be13387a3e7d980d
+  - path: internal/generate/prompt.go
+    lines: 323-351
+    hash: e03a3af0c64f4879
     anchor: 614aff157a7ead15
   - path: internal/llm/loop.go
     lines: 111-138
@@ -180,9 +192,9 @@ sources:
     hash: d3667a4978302c24
     anchor: ae2ffd23b37cbd5c
   - path: internal/generate/run.go
-    lines: 1164-1237
-    hash: a8ab681ac1207485
-    anchor: b364ffc7e2bacd96
+    lines: 1399-1474
+    hash: 9aeeaf8793b8d219
+    anchor: afaa1f3a3ee91054
   - path: internal/llm/loop.go
     lines: 249-600
     hash: 96bc33852642d363
@@ -193,11 +205,11 @@ sources:
     anchor: 09a6292727da2869
   - path: internal/llm/client.go
     lines: 395-432
-    hash: 8836795506ff1c9d
+    hash: 434ede4d1c4334eb
     anchor: 8c0270cd7f2f42ed
   - path: internal/llm/client.go
     lines: 521-532
-    hash: 8836795506ff1c9d
+    hash: 434ede4d1c4334eb
     anchor: 3620248c4a621bc4
   - path: internal/llm/sse.go
     lines: 1-112
@@ -209,20 +221,20 @@ sources:
     anchor: 4fe0bb4bc48b5f38
   - path: internal/llm/client.go
     lines: 602-826
-    hash: 8836795506ff1c9d
-    anchor: 281f76d0592fd39c
+    hash: 434ede4d1c4334eb
+    anchor: cbde23892314e3dc
   - path: internal/observe/bus.go
     lines: 35-128
     hash: f2c3196db633954a
     anchor: cc5d2b1746ef6ef2
   - path: internal/observe/store.go
     lines: 36-64
-    hash: 8a0ee0f0a0ab5fd2
+    hash: 9056ba85db2de068
     anchor: ab08987377049f8d
   - path: internal/observe/progress.go
     lines: 14-83
-    hash: e61817b8186afc9b
-    anchor: dd6cd5bfaba087de
+    hash: f385bd7480d46d04
+    anchor: 6edfb072b5bd2d60
   - path: internal/observe/pricing.go
     lines: 79-165
     hash: 1253f40104fe402c
@@ -244,31 +256,40 @@ sources:
     hash: a027b13aee43b56a
     anchor: c2bb66409c274569
   - path: internal/generate/agent_output.go
-    lines: 14-90
-    hash: b629bdfe98c4685d
-    anchor: b673979c3f483609
+    lines: 53-98
+    hash: b01cabb04a2f16ea
+    anchor: 14efd141f4a441f0
+  - path: internal/generate/agent_output.go
+    lines: 632-852
+    hash: b01cabb04a2f16ea
+    anchor: e6c41ca59ea05a1f
 related:
   - architecture
-  - modules/engine
-  - modules/plan
-  - modules/store
-  - modules/knowledge
-  - modules/fsx
-  - modules/evidence
-  - modules/atomicfs
-  - modules/flock
-  - modules/hooks
-  - modules/userconfig
-  - modules/gitx
+  - cli-interface
+  - knowledge-engine
+  - knowledge-engine/engine-and-retrieval
+  - knowledge-engine/discovery-and-planning
+  - knowledge-engine/knowledge-entry-contract
+  - knowledge-engine/evidence-and-freshness
+  - storage-and-policy/project-discovery-and-config
+  - storage-and-policy/ignore-policy-and-secrets
+  - storage-and-policy/transactional-knowledge-store
+  - storage-and-policy/atomic-io-and-file-locking
+  - git-sync-and-hooks/git-hooks-and-event-journal
+  - generation-and-runtime/executor-config-and-budgets
+  - generation-and-runtime/llm-client-and-metering
+  - generation-and-runtime/observability-and-run-logs
+  - skills-workspace-export/rwiki-skill-and-install
 basis: source
 managed: true
 origin:
-  by: agent
-  commit: 74a64bc739616faacc2c6cbc1d06761edd4a91ff
-  at: "2026-12-04T14:01:55Z"
+  by: agent:paseo-default
+  run: 20261223T124859Z-b86321
+  commit: 6193b2031c113d73bcbc025e77e4a963355ca24c
+  at: "2026-12-23T13:12:32Z"
 scope_state:
-  files: 72
-  hash: a9c4f9e7a0e567a0
+  files: 75
+  hash: 7d7aae74b7fbc87e
 ---
 
 ## Responsibility
@@ -279,32 +300,36 @@ This entry covers `internal/generate` (task execution, executors, prompts, tool 
 
 `docs/AGENT_INTEGRATION.md:11-15` defines who spends the model budget in each mode; `docs/AGENT_INTEGRATION.md:57-87` lists the agent CLI presets (codex, omp, claude, opencode, agy, cursor, custom command).
 
-The unified `Executor` interface is `internal/generate/executor.go:26-39`: `Name`, `By` (publish author), `Begin` (starts a `Session` with `Draft`/`Repair`), `Meter`, and `VerifiesReads` — the flag that says whether RepoWiki can observe the executor's own file reads (embedded model executor: yes; external agent CLI: no, only the work-tree fingerprint applies). `MetaProvider` and `ObserverAware` are optional interfaces (`internal/generate/executor.go:49-69`); `TextCompleter` provides single-shot completions for catalog planning.
+The unified `Executor` interface is `internal/generate/executor.go:27-40`: `Name`, `By` (publish author), `Begin` (starts a `Session` with `Draft`/`Repair`), `Meter`, and `VerifiesReads` — the flag that says whether RepoWiki can observe the executor's own file reads (embedded model executor: yes; external agent CLI: no, only the work-tree fingerprint applies). `MetaProvider`, `ObserverAware`, and `TextCompleter` are optional interfaces (`internal/generate/executor.go:50-77`); `TextCompleter` provides single-shot completions for catalog planning.
 
-- `ModelExecutor` (`internal/generate/executor.go:85-95`) targets direct API endpoints (`openai-chat` / `openai-responses`) via `userconfig.ExecutorProfile`; `NewModelExecutorFromProfile` wires the client, loop options, cache identity, and input limits.
-- `AgentExecutor` (`internal/generate/executor.go:451-477`) runs one headless CLI invocation per task; `StripEnv` removes model-credential variables, `Fingerprint` verifies read-only behavior, and the omp overlay caps per-read lines and enables compaction (`buildOmpOverlayYAML`, `internal/generate/executor.go:581-605`).
-- `AgentSession.Draft`/`Repair` (`internal/generate/executor.go:607-629`) place the static prompt prefix in the cached system prompt for omp (`invokeWithPrefix` with `AgentStaticPrefix`); repair appends the previous draft and `RepairPrompt`.
-- `AgentExecutor.CompleteText` (`internal/generate/executor.go:659-675`) disables tools/LSP/MCP for catalog planning.
+- `ModelExecutor` (`internal/generate/executor.go:86-96`) targets direct API endpoints (`openai-chat` / `openai-responses`) via `userconfig.ExecutorProfile`; `NewModelExecutorFromProfile` wires the client, loop options, cache identity, and input limits.
+- `AgentExecutor` (`internal/generate/executor.go:485-512`) runs a separate headless CLI process for each draft and repair; `StripEnv` removes model-credential variables, `Fingerprint` verifies read-only behavior, and for entry calls the omp overlay sets `read.defaultLimit` to the read target and enables summarization for larger files (`minTotalLines: target+1`, `unfoldUntil: 0`) plus compaction (`buildOmpOverlayYAML`, `internal/generate/executor.go:637-662`); explicit line ranges still return source text. The overlay and `--tools read,grep,glob` are applied via `invokeWithOptions` only for entries (not `CompleteText`), and `sharesOMPPrefix()` gates a deterministic `--prompt-cache-key` (`internal/generate/executor.go:633-635`, `internal/generate/executor.go:799-829`).
+- `AgentSession.Draft`/`Repair` (`internal/generate/executor.go:664-699`) delegate to `run`: omp gets `agentStaticPrefix` as a system prefix plus `TaskPrompt`; when `OMPCacheMode` is set, `run` includes `ompReadGuidance` and passes `req.PromptCacheKey`; other agents get `AgentPrompt`; full-prompt repairs append the previous draft and `RepairPrompt`. With `ResumeAGYRepairs`, `Draft` resets a per-session `agyConversation`, and a repair with a saved conversation ID sends only `RepairPrompt` using `--conversation` instead of resending the draft (`internal/generate/executor.go:794-798`).
+- `AgentExecutor.CompleteText` (`internal/generate/executor.go:721-738`) runs catalog planning with `noTools` and passes `cacheKey` when OMP prompt files are supported; `invokeWithOptions` disables tools/extensions/skills/rules/context files/LSP/prewalk, sets `--thinking=off` when `--thinking` is absent, and skips the entry read overlay (`internal/generate/executor.go:799-829`).
 
-Preset override logic: `ResolveAgent` and `BuildAgentSpecE` (`internal/generate/executor.go:307-448`) map `type: agent` profiles to concrete `userconfig.Agent` commands; unsupported model/effort/profile overrides fail loudly rather than being silently ignored.
+Preset override logic: `agyReadOnlySettings` and `Presets` (`internal/generate/executor.go:277-317`), `ResolveAgent` and `BuildAgentSpecE` (`internal/generate/executor.go:319-483`) map `type: agent` profiles to concrete `userconfig.Agent` commands; unsupported model/effort/profile overrides fail loudly rather than being silently ignored. The `agy` preset runs `--input-format stream-json --output-format stream-json --disable-slash-commands --settings` with `agyReadOnlySettings` denying `mcp(*)`, `command(*)`, and `write_file(*)` (so headless `agy >= 1.6.3` returns recoverable tool errors instead of aborting on `ask`-governed tools; `OutputFormat: "agy-json"`), supports `--model` and `--effort` overrides (rejecting `cliProfile`), and encodes prompts onto stdin via `encodeAGYStreamInput` (`internal/generate/executor.go:870-880`). It also sets `ResumeAGYRepairs: true`, which `BuildAgentSpecE` keeps only when `prof.Cache.Enabled` is not `off`. The `omp` preset omits `{prompt}` (stdin at every prompt size), adds `--tools read,grep,glob` only for entries, and sets `OMPCacheMode: llm.CacheModeAuto`; `prof.Cache.Enabled` overrides that mode, and `sharesOMPPrefix()` is false when it is empty or `llm.CacheModeOff` (`internal/generate/executor.go:277-317`, `internal/generate/executor.go:319-483`, `internal/generate/executor.go:633-635`, `internal/generate/executor.go:799-829`). In `invokeWithOptions` (`internal/generate/executor.go:1017-1045`), a non-empty `parsed.ResultError` is appended to `agent_exit` messages on a non-zero exit code; on zero exit it fails with `agent_session_failed` when `parsed.Text` is blank or a repair conversation is being resumed. `agent_conversation_mismatch` stream errors fail immediately, and a resumed agy repair must confirm `agyCompleted` or fail with the same code before the conversation is saved.
+
+Read-only verification for external agents uses `WorkTreeFingerprint` (`internal/generate/run.go:1687-1734`), which hashes `HEAD`, uncommitted `Status` paths (excluding `.rwiki`/`.repowiki`), `hashGitMetadata`, and internal `.rwiki` state (or all `eng.Root.Files` plus internal `.rwiki` state for non-git projects). Internal state is hashed by `hashProjectInternalState` (`internal/generate/run.go:1791-1803`), which covers `eng.P.Dir()` and, when running from a detached worktree backed by a separate canonical `eng.P.StoreDir()`, hashes both the worktree `.rwiki` directory (with `writes == nil`) and the canonical store directory (with `RunWrites` expectations).
 
 ## Catalog planning and task scheduling
 
-`Run` (`internal/generate/run.go:176-300`) plans via `eng.Plan`, writes a `ProgressSnapshot` to `progress.json`, and optionally drives `PlanProgressiveCatalog` when `ProgressiveCatalog` is enabled. `PlanProgressiveCatalog` (`internal/generate/catalog.go:55-300`) builds a Qoder-style multi-level catalog by calling `TextCompleter.CompleteText` at Level 0, then expanding expandable parents to Levels 1..MaxDepth; each level streams into `progress.json` and persists `catalog.json` for Pause/Resume. `CatalogToTasks` (`internal/generate/catalog.go:306-343`) converts catalog nodes into `plan.Task`s; `scopeStats`, `buildRepoDigest`, `buildScopeDigest`, `buildLevel0Prompt`, `buildChildLevelPrompt`, `parseCatalogNodes`, `sanitizeCatalogNode`, and `fallbackReadFiles` handle scope statistics, digest rendering, and LLM output validation.
+`Run` (`internal/generate/run.go:194-315`) configures `obsStore` with `SetPortableDir(eng.P.StoreDir())` and `SetPortableAuthoritative(eng.P.Config.SyncEnabled())`, plans via `eng.Plan`, writes a `ProgressSnapshot` (populating `Branch` via `eng.P.EffectiveBranch(ctx)`) to `progress.json`, and optionally drives `PlanProgressiveCatalog` when `ProgressiveCatalog` is enabled (reusing an existing complete `catalog.json` for the same language unless `ReplanCatalog` is set, skipping initial planning when `CreateOnlyEvolved` is true, and passing `eng.P.PromptCacheRoot()` and `CustomPrompt` into `buildPromptCacheKey` and catalog planning; `r.promptCacheKey` in `internal/generate/run.go:759-771` also keys on `eng.P.PromptCacheRoot()` and `r.projectContext` built from `activeCatalog`). `PlanProgressiveCatalog` (`internal/generate/catalog.go:56-301`) builds a Qoder-style multi-level catalog by calling `TextCompleter.CompleteText` at Level 0, then expanding expandable parents to Levels 1..MaxDepth; each level streams into `progress.json` and persists `catalog.json` for Pause/Resume (`internal/generate/run.go:315-404`).
 
-Task scheduling: `Options` (`internal/generate/run.go:56-107`) exposes `Concurrency`, `Strategy` (`prefix-affinity`, `independent`, `module-group`), `ColdStartStaggerTimeout`, `MaxReadLines`, `MaxToolBytes`, `ContextTokens`, and `Progress`. `runTask` (`internal/generate/run.go:907-1024`) allocates a session ID, affinity group, emits lifecycle events, prepares the request, calls `Draft`, and on rejection loops through up to `Repairs` correction rounds before marking the task rejected.
+When a saved progressive catalog already exists and `ReplanCatalog` is false (`internal/generate/run.go:406-641`), `Run` runs `DetectCatalogDrift` and supports two incremental updates via `EvolveProgressiveCatalog`: single-entry semantic mounting when `effectiveOnly` names an uncovered `plan.Module` (checked via `FindCatalogCoveringNode`, `AllowRemovals: false`, remapping `effectiveOnly` to added/updated IDs), and structural catalog evolution when `effectiveOnly` is empty, `drift.HasChanges()` is true, and either `EvolveCatalog` is set or `update` runs with `plan.ActionCreate` and `!o.NoEvolveCatalog` (`AllowRemovals: true`, tracking `evolvedAdded`, `evolvedUpdated`, `evolvedRemoved`, and `evolvedRefreshOverview`). It then converts `cat` via `CatalogToTasks` — skipping existing entries unless `effectiveOnly`, `ReplanCatalog`, `evolvedUpdated`, or `evolvedRefreshOverview` applies, marking existing entries `ActionExtend` (when `evolvedUpdated`) or `ActionRefresh`, filtering new creates to `evolvedAdded` under `CreateOnlyEvolved`, preserving baseline refresh/extend tasks unless in `evolvedRemoved` — and finally appends any existing entries listed in `ForceIDs` as `ActionRefresh`. `CatalogToTasks` (`internal/generate/catalog.go:307-365`) converts catalog nodes into `plan.Task`s (assigning `overview` to Phase 0, L0 to Phase 1, L1 to Phase 2, and L2+ to Phase 3; omitting `Scope` for `overview` and sanitizing others via `sanitizeScopes`; and defaulting `Uses` from `l0Chapters` for `architecture`, `childrenByParent`, or `ParentID`); `scopeStats`, `buildRepoDigest`, `buildScopeDigest`, `buildLevel0Prompt`, `buildChildLevelPrompt`, `parseCatalogNodes`, `sanitizeCatalogNode`, and `fallbackReadFiles` handle scope statistics, digest rendering, and LLM output validation.
+
+Task scheduling: `Options` (`internal/generate/run.go:56-125`) exposes `Concurrency`, `Strategy` (`prefix-affinity`, `independent`, `module-group`), `ColdStartStaggerTimeout`, `ProgressiveCatalog`, `CatalogMaxDepth`, `ReplanCatalog`, `EvolveCatalog`, `CreateOnlyEvolved`, `ForceIDs`, `NoEvolveCatalog`, `MaxReadLines`, `MaxToolBytes`, `ContextTokens`, `CustomPrompt`, and `Progress`. `runTask` (`internal/generate/run.go:1131-1251`) allocates a session ID, affinity group, emits lifecycle events, prepares the request, calls `Draft`, and on rejection loops through up to `Repairs` correction rounds (`full_entry` or `targeted_section`) before marking the task rejected. On `CodeSourceChanged`, it clears the session's saved agy conversation and refreshes the snapshot hashes before `Repair`.
 
 ## Prompt construction and input limits
 
-The embedded executor's prompt layers are `internal/generate/prompt.go:109-114` (`SystemPrompt`), `ProjectContextPrompt` (`internal/generate/prompt.go:116-133` — task-independent JSON metadata), `AgentStaticPrefix` (`internal/generate/prompt.go:146-176` — the byte-identical cross-task prefix placed in the cached system prompt), `TaskPrompt` (`internal/generate/prompt.go:187-255` — per-task id, scope, read hints, stale sources, diffs, related entries, and the current entry body), and `RepairPrompt` (`internal/generate/prompt.go:258-263`). `ExtractEntry` (`internal/generate/prompt.go:281-309`) uses a fence-aware line parser to recover the entry from a model reply, preferring standalone `=== BEGIN RWIKI ENTRY ===` markers and falling back to unmarked YAML front-matter blocks.
+Prompt layers: `SystemPrompt` and `SystemPromptWithCustom` (`internal/generate/prompt.go:114-130`, used by `modelSession.Draft` in `internal/generate/executor.go:238-249`) hold the embedded executor's static instructions and optional operator `CustomPrompt`; `ProjectContextPrompt` (`internal/generate/prompt.go:132-149`) renders task-independent JSON metadata. For external agents, `agentReadLimits` (`internal/generate/prompt.go:162-168`) returns a normal target of at most 80 lines and a ceiling of `MaxReadLines` (default 150); `agentStaticPrefix`/`AgentStaticPrefix` and `AgentPrompt` (`internal/generate/prompt.go:162-222`) build the byte-identical cross-task prefix containing the read-only built-in tool rule (disallowing `mcp_*` and shell commands), read-window guidance from `agentReadLimits` plus the optional `ompReadGuidance` constant, `ContextTokens` guidance, Rules 1–8 (including Mermaid diagram and strict citation/`related` guardrails), entry format, output contract, optional `CustomPrompt`, and `ProjectContextPrompt`. `TaskPrompt` (`internal/generate/prompt.go:225-296`) renders per-task id, scope, read/update/moved hints, stale sources, diffs, related entries (exact IDs for YAML `related` and summaries), and the current entry body; `prepare` builds external-agent `ReadHints` with the target window (`internal/generate/run.go:1292-1300`) and sorts selected stale source diffs by path before concatenating them (`internal/generate/run.go:1330-1343`). `RepairPrompt` (`internal/generate/prompt.go:300-305`) handles full-entry and targeted section-patch rejections (the patch path tells the model to prefer the patch and verify only affected ranges). `ExtractEntry` (`internal/generate/prompt.go:323-351`) uses a fence-aware line parser to recover the entry from a model reply, preferring standalone `=== BEGIN RWIKI ENTRY ===` markers and falling back to unmarked YAML front-matter blocks.
 
-Input limits: `MaxReadLines` bounds per-read line counts; `MaxToolBytes` caps one tool result (default 24000) and `MaxTurnToolOutput` caps cumulative per-turn tool output; `ContextTokens` (default 64000) drives context-epoch resets. `LoopOptions` (`internal/llm/loop.go:111-138`) exposes all of these; `NewModelExecutorFromProfile` wires `prof.MaxReadLines` and `prof.MaxToolBytes` into the loop.
+Input limits: `MaxReadLines` bounds embedded per-read line counts and acts as the external-agent prompt ceiling; external read requests target at most 80 lines or the lower ceiling (`internal/generate/prompt.go:162-222`). `MaxToolBytes` caps one tool result (default 24000) and `MaxTurnToolOutput` caps cumulative per-turn tool output; `ContextTokens` (default 64000) drives context-epoch resets. `LoopOptions` (`internal/llm/loop.go:111-138`) exposes all of these; `NewModelExecutorFromProfile` wires `prof.MaxReadLines` and `prof.MaxToolBytes` into the loop.
 
 ## Tool-calling agent loop
 
 The embedded executor exposes four read-only tools via `Tools`/`ToolsWithOptions` (`internal/generate/tools.go:541-680`): `list_files` (glob up to 400 paths), `read_file` (with versioned evidence tracking and read-range deduplication), `search_code` (regex search with capped results), and `read_knowledge` (fetch existing entries by id). All file access goes through `fsx.Root`, which confines paths to the project and applies exclusion policy; the tools cannot write, execute, or reach the network.
 
-`ReadLog` (`internal/generate/tools.go:94-141`) records per-call read provenance with hash, line ranges, delivery epoch, and `DeliveryStatus` (from `internal/llm/loop.go:14-26`). Only `DeliveryConfirmed` of a complete `read_file` output advances the TOCTOU hash and grants citation authority; partial or truncated reads do not. `parseVerifiedReadRanges` (`internal/generate/tools.go:384-422`) extracts exact 1-based line numbers from a read's wire output, dropping partial tail lines when truncated. `authorizeEvidence` (`internal/generate/run.go:1164-1237`) is called on the stamped entry at publication time so a successful check cannot publish a different file version observed later.
+`ReadLog` (`internal/generate/tools.go:94-141`) records per-call read provenance with hash, line ranges, delivery epoch, and `DeliveryStatus` (from `internal/llm/loop.go:14-26`). Only `DeliveryConfirmed` of a complete `read_file` output advances the TOCTOU hash and grants citation authority; partial or truncated reads do not. `parseVerifiedReadRanges` (`internal/generate/tools.go:384-422`) extracts exact 1-based line numbers from a read's wire output, dropping partial tail lines when truncated. `authorizeEvidence` (`internal/generate/run.go:1399-1474`) is called on the stamped entry at publication time so a successful check cannot publish a different file version observed later.
 
 The tool loop itself is `Client.Run` (`internal/llm/loop.go:249-600`): within each context epoch, sent messages are strictly append-only to preserve the KV prefix cache; when the request approaches the context budget an epoch reset evicts older turns while preserving the immutable static prefix and the latest protected tool batch. `LoopResult.VisibleToolStates` (`internal/llm/loop.go:152-156`) exposes which tool results the model actually saw in the final request.
 
@@ -330,7 +355,7 @@ Redaction: `RedactText` (`internal/observe/redact.go:36-52`) scrubs bearer token
 
 ## External agent CLI streaming
 
-`agentStreamParser` (`internal/generate/agent_output.go:14-90`) incrementally parses `codex-json` and `omp-json` JSONL streams from agent CLI stdout, distinguishing per-turn delta usage from cumulative snapshots to avoid double-counting, and recording `agent.turn.*` and `agent.usage.observed` events onto the bus in real time. `maxAgentStream` caps the total stream size at 4× the 8 MiB `maxAgentOutput` bound.
+`agentStreamParser` (`internal/generate/agent_output.go:53-98`, `160-195`) incrementally parses `codex-json`, `omp-json`, and `agy-json` JSONL streams from agent CLI stdout, distinguishing per-turn delta usage from cumulative snapshots to avoid double-counting, and recording `agent.turn.*` and `agent.usage.observed` events onto the bus in real time. `maxAgentStream` caps the total stream size at 4× the 8 MiB `maxAgentOutput` bound. For `agy`, `feedAGYLine` (`internal/generate/agent_output.go:632-852`) captures `ResultError` from `result.error` or non-`SUCCESS` status, rejects conversation-ID mismatches (`agent_conversation_mismatch`), and marks `agyCompleted` only when the result status is `SUCCESS` and its conversation matches the `init` session. When `ResumeAGYRepairs` is enabled, a per-session `agyConversation` stores the opaque conversation ID and cumulative usage baseline; `saveAGYConversation` retains it only after a complete, single-session, valid-UUID run with known measured usage, and `agySnapshot` subtracts that baseline from multi-turn cumulative results before emitting live usage.
 
 ```mermaid
 flowchart TD

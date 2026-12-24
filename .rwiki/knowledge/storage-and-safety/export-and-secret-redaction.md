@@ -101,9 +101,21 @@ sources:
     hash: 2412c2a84c2775dc
     anchor: aca508b2f44b5a5d
   - path: internal/knowledge/validate.go
+    lines: 200-238
     hash: b1578991a8234719
+    anchor: f2c7310b00606a26
   - path: internal/fsx/policy.go
-    hash: 9b2c1ad43a228ecf
+    lines: 111-154
+    hash: 743c2ea4cf96bba5
+    anchor: deceb99b0d596e34
+  - path: internal/fsx/policy.go
+    lines: 340-388
+    hash: 743c2ea4cf96bba5
+    anchor: 7e39028aafe67f89
+  - path: internal/fsx/policy.go
+    lines: 19-40
+    hash: 743c2ea4cf96bba5
+    anchor: c57b1ea60c74d22f
   - path: internal/export/root.go
     lines: 3-8
     hash: fbef69db739f7fd8
@@ -116,9 +128,9 @@ basis: source
 managed: true
 origin:
   by: agent:paseo-default
-  run: 20261204T114750Z-640b36
-  commit: 74a64bc739616faacc2c6cbc1d06761edd4a91ff
-  at: "2026-12-04T12:08:45Z"
+  run: 20261216T082411Z-85e10e
+  commit: 5326c2ee9439b46130245aad6eba65f59ce558e4
+  at: "2026-12-16T08:31:10Z"
 scope_state:
   files: 8
   hash: 6da199464d1dfac1
@@ -159,7 +171,7 @@ All target mutations go through an `os.Root` handle pinned by `openExportRoot` (
 
 ## Where redaction gates the export
 
-`internal/export` never calls `secrets` directly. The gate is entry-level: `ValidateStructure` scans every submitter-controlled field — body, title, summary, tags, scope, related, source URLs/notes/paths, joined by `secretText` (`internal/knowledge/validate.go`) — and any finding is a `knowledge.Error`. Since `Export` refuses entries with any `knowledge.Error` (`internal/export/export.go:116-148`), an entry that still contains a detected secret is dropped from the snapshot and listed in `Invalid` rather than rewritten. Separately, the ignore engine's `DefaultSecretPatterns` (`internal/fsx/policy.go`) keep credential files (`.env*`, `*.pem`/`*.key`/key stores, `.netrc`/`.git-credentials`, `secrets.*`, cloud auth JSONs, `.aws/`, `.ssh/`, `*.tfstate`, …) out of discovery, model reads, and citations; projects may add patterns but never remove them, with a `secretAllow` exception for `*.example` templates.
+`internal/export` never calls `secrets` directly. The gate is entry-level: `ValidateStructure` scans every submitter-controlled field — `id`, `kind`, `title`, `summary`, `body`, `tags`, `scope`, `related`, source URLs/notes/paths, and `origin` fields, joined by `secretText` (`internal/knowledge/validate.go:200-238`) — and any finding is a `knowledge.Error`. Since `Export` refuses entries with any `knowledge.Error` (`internal/export/export.go:116-148`), an entry that still contains a detected secret is dropped from the snapshot and listed in `Invalid` rather than rewritten. Separately, Phase 1 hard limits in `Policy.Excluded` and `Policy.ExplainPath` (`internal/fsx/policy.go:111-154`) invoke `hardLimit` and `matchedSecretPattern` (`internal/fsx/policy.go:340-388`) so `DefaultSecretPatterns` (`internal/fsx/policy.go:19-40`) keep credential files (`.env*`, `*.pem`/`*.key`/key stores, `.netrc`/`.git-credentials`, `secrets.*`, cloud auth JSONs, `.aws/`, `.ssh/`, `*.tfstate`, …) out of discovery, model reads, and citations; projects can only add patterns, never remove or override built-in secret exclusions via ignore negation, git tracking, or `Include`, with a `secretAllow` exception limited to `.env.example`, `.env.sample`, `.env.template`, `.env.dist`, and `*.example.env` templates (see `modules/fsx`).
 
 ## The no-leak guarantee
 

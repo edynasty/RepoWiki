@@ -17,53 +17,73 @@ scope:
   - /internal/skillinstall/
   - /skills/
 sources:
-  - path: internal/userconfig/userconfig.go
-    lines: 481-579
-    hash: 99d0ebea5d7dba8a
-    anchor: 430e15ed59cee977
   - path: internal/project/config.go
-    lines: 33-54
-    hash: 80d5f14324632546
-    anchor: b3316f68fa1324c5
+    lines: 26-58
+    hash: 5903826a6a769478
+    anchor: 1edc98b26fd8b314
   - path: internal/project/config.go
-    lines: 111-156
-    hash: 80d5f14324632546
+    lines: 62-77
+    hash: 5903826a6a769478
+    anchor: 3be345a177a241c3
+  - path: internal/project/config.go
+    lines: 80-85
+    hash: 5903826a6a769478
+    anchor: ce4e15f6e2f221ae
+  - path: internal/project/config.go
+    lines: 142-187
+    hash: 5903826a6a769478
     anchor: 96a710c39ad5efd8
   - path: internal/project/config.go
-    lines: 187-276
-    hash: 80d5f14324632546
-    anchor: f553f109dc127c32
+    lines: 238-307
+    hash: 5903826a6a769478
+    anchor: becd5237a33fbe8b
   - path: internal/project/project.go
-    lines: 84-115
-    hash: 3951a0e2346feef1
+    lines: 154-185
+    hash: 473a5bb93a2ae273
     anchor: d5e4d3dad08f5927
   - path: internal/project/project.go
-    lines: 59-65
-    hash: 3951a0e2346feef1
-    anchor: 2e140589d103d0a4
+    lines: 105-111
+    hash: 473a5bb93a2ae273
+    anchor: 985833585a8eb04d
+  - path: internal/project/project.go
+    lines: 29-52
+    hash: 473a5bb93a2ae273
+    anchor: d765c141bb28c919
+  - path: internal/project/project.go
+    lines: 55-86
+    hash: 473a5bb93a2ae273
+    anchor: 59987c6fba32c392
+  - path: internal/project/project.go
+    lines: 113-135
+    hash: 473a5bb93a2ae273
+    anchor: 5887a25016ef9746
   - path: internal/userconfig/userconfig.go
     lines: 185-197
-    hash: 99d0ebea5d7dba8a
+    hash: b437594e2646317d
     anchor: d0a785663659229c
   - path: internal/userconfig/userconfig.go
     lines: 59-88
-    hash: 99d0ebea5d7dba8a
+    hash: b437594e2646317d
     anchor: 0fc89534044287f1
   - path: internal/userconfig/userconfig.go
     lines: 90-120
-    hash: 99d0ebea5d7dba8a
+    hash: b437594e2646317d
     anchor: 25e4e9e4f870cd4b
   - path: internal/userconfig/userconfig.go
     lines: 599-615
-    hash: 99d0ebea5d7dba8a
+    hash: b437594e2646317d
     anchor: c3e52674573f5463
   - path: internal/userconfig/userconfig.go
+    lines: 481-579
+    hash: b437594e2646317d
+    anchor: 430e15ed59cee977
+  - path: internal/userconfig/userconfig.go
     lines: 329-391
-    hash: 99d0ebea5d7dba8a
+    hash: b437594e2646317d
     anchor: 8da7123757fd8c18
   - path: internal/userconfig/userconfig.go
     lines: 630-652
-    hash: 99d0ebea5d7dba8a
+    hash: b437594e2646317d
     anchor: 12fd3ce6c52001df
   - path: internal/workspace/workspace.go
     lines: 29-56
@@ -117,7 +137,7 @@ sources:
     anchor: b48e8eef97c97c0c
   - path: internal/userconfig/userconfig.go
     lines: 654-657
-    hash: 99d0ebea5d7dba8a
+    hash: b437594e2646317d
     anchor: d983b17ed98d7cb5
 related:
   - architecture
@@ -128,9 +148,9 @@ basis: source
 managed: true
 origin:
   by: agent:paseo-default
-  run: 20261204T105555Z-2af228
-  commit: 74a64bc739616faacc2c6cbc1d06761edd4a91ff
-  at: "2026-12-04T11:02:31Z"
+  run: 20261223T054640Z-9531ed
+  commit: 6193b2031c113d73bcbc025e77e4a963355ca24c
+  at: "2026-12-23T05:47:55Z"
 scope_state:
   files: 19
   hash: 455b989890bfbb82
@@ -147,21 +167,35 @@ YAML files (project, user, workspace) plus the embedded skill content.
 ## Per-repo project config
 
 `internal/project` discovers a project (`.rwiki/knowledge`, `.rwiki/config.yaml`)
-and builds its read policy. The committed `Config` (`internal/project/config.go:33-54`)
-is repository content, so it may only narrow what RepoWiki reads: `name`,
-`language`, `exclude`, `include`, `ignore_files` (e.g. `.cursorignore`,
-`.dockerignore`), and `modules` globs. It can never choose a model endpoint,
-agent command, update mode, or re-admit secret files — those live in user
-config. `LoadConfig` reads through a confined `os.Root` so a symlinked
-`.rwiki` is refused, enforces `version <= 1`, a single YAML document,
-`KnownFields`, 1 MiB size cap, and sanitizes YAML parse errors to drop raw
-scalar values (`internal/project/config.go:111-156`). `Init` idempotently creates
+and builds its read policy. The committed `Config` (`internal/project/config.go:26-58`)
+is untrusted repository content: it may narrow what RepoWiki reads (`name`,
+`language`, `exclude`, `include`, `ignore_files` such as `.cursorignore` or
+`.dockerignore`, and `modules` globs) and declare team-shared Git Wiki storage
+topology via `sync` (`SyncConfig`, `internal/project/config.go:62-77`): `mode`
+(`"local"`, `"in-repo"`, or `"git-branch"`), `target_type` (`"same-repo-branch"`
+or `"external-repo"`), `remote`, `remote_url`, `branch`, `source_branch`, and
+`hook_branches`. `(*Config).SyncEnabled` (`internal/project/config.go:80-85`)
+reports `true` for `"in-repo"` or `"git-branch"`. It can never choose a model
+endpoint, agent command, update mode that spends model quota, or re-admit secret
+files, nor set per-machine sync authorization (`role`, `auto-push`,
+`auto-update`) — those live in user config and local state/git config only.
+`LoadConfig` reads through a confined `os.Root` so a symlinked `.rwiki` is
+refused, enforces `version <= 1`, a single YAML document, `KnownFields`, 1 MiB
+size cap, and sanitizes YAML parse errors to drop raw scalar values
+(`internal/project/config.go:142-187`). `Init` idempotently creates
 `.rwiki/{config.yaml,knowledge/,.gitignore}` via confined handles; `--private`
-appends `/rwiki/`-style patterns to `.git/info/exclude` instead of committing
-(`internal/project/config.go:187-276`). `Project.Policy()` merges config
+appends `/.rwiki/`-style patterns to `.git/info/exclude` instead of committing
+(`internal/project/config.go:238-307`). `Project.Policy()` merges config
 exclude/include/ignore_files with git global/local excludes and tracked-file
-heuristics (`internal/project/project.go:84-115`); per-work-tree derived state
-lives in the user home keyed by `sha256(root)` (`internal/project/project.go:59-65`).
+heuristics (`internal/project/project.go:154-185`); per-work-tree derived state
+normally lives in the user home (`Home`) under `worktrees/` keyed by
+`sha256(root)` (`internal/project/project.go:105-111`), unless overridden for an
+isolated or detached git worktree via `Project` fields (`internal/project/project.go:29-52`):
+`StateDirOverride` (`StateDir`), `StoreDirOverride` (`StoreDir`, defaulting to
+`<root>/.rwiki`), `CacheKeyRoot` (`PromptCacheRoot`), and `BranchOverride`
+(`EffectiveBranch`) (`internal/project/project.go:55-86`). Isolated local
+incremental previews live outside the working tree under `<stateDir>/previews/`
+via `PreviewDir` and `PreviewKnowledgeDir` (`internal/project/project.go:113-135`).
 
 ## User config and executor resolution
 

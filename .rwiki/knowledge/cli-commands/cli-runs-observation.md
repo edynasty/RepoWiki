@@ -17,14 +17,6 @@ tags:
 scope:
   - /internal/cli/
 sources:
-  - path: internal/observe/store.go
-    lines: 20-25
-    hash: 8a0ee0f0a0ab5fd2
-    anchor: 0d7b640ee7c99f4f
-  - path: docs/CLI.md
-    lines: 886-895
-    hash: c9bfc775684c079e
-    anchor: 53f591c4639acd3b
   - path: internal/cli/help.go
     lines: 102-108
     hash: b6750f68d3ca8c30
@@ -33,22 +25,98 @@ sources:
     lines: 109-115
     hash: b6750f68d3ca8c30
     anchor: a8d10ea615845fb3
+  - path: docs/CLI.md
+    lines: 886-895
+    hash: 435a6c8d1220bbd0
+    anchor: 53f591c4639acd3b
+  - path: internal/observe/store.go
+    lines: 20-25
+    hash: 9056ba85db2de068
+    anchor: 0d7b640ee7c99f4f
+  - path: internal/observe/store.go
+    lines: 76-107
+    hash: 9056ba85db2de068
+    anchor: 12dfb43c3a03dde6
   - path: internal/observe/store.go
     lines: 36-64
-    hash: 8a0ee0f0a0ab5fd2
+    hash: 9056ba85db2de068
     anchor: ab08987377049f8d
   - path: internal/observe/store.go
     lines: 66-74
-    hash: 8a0ee0f0a0ab5fd2
+    hash: 9056ba85db2de068
     anchor: 13c737b08d278421
   - path: internal/cli/commands_runs.go
-    lines: 75-86
-    hash: d3bb0a83be9be7d5
-    anchor: 45a982a89be07cf8
+    lines: 75-89
+    hash: 3816c26d42f8d71f
+    anchor: e2dfca91b744cb7b
   - path: internal/cli/commands_runs.go
-    lines: 92-112
-    hash: d3bb0a83be9be7d5
+    lines: 95-115
+    hash: 3816c26d42f8d71f
     anchor: 6c748b685e7e83e7
+  - path: internal/cli/commands_runs.go
+    lines: 117-143
+    hash: 3816c26d42f8d71f
+    anchor: 49517f55544d4dab
+  - path: internal/cli/commands_runs.go
+    lines: 145-167
+    hash: 3816c26d42f8d71f
+    anchor: 4976eba3c2ede384
+  - path: internal/cli/commands_runs.go
+    lines: 169-256
+    hash: 3816c26d42f8d71f
+    anchor: e604ef2646fcc8f5
+  - path: internal/cli/commands_runs.go
+    lines: 258-301
+    hash: 3816c26d42f8d71f
+    anchor: 4da6d4815710b46c
+  - path: internal/cli/commands_runs.go
+    lines: 264-268
+    hash: 3816c26d42f8d71f
+    anchor: 557b51b2b6cb6087
+  - path: internal/cli/commands_runs.go
+    lines: 303-376
+    hash: 3816c26d42f8d71f
+    anchor: 7e22662980fed151
+  - path: internal/cli/commands_runs.go
+    lines: 453-462
+    hash: 3816c26d42f8d71f
+    anchor: c8155f392742ecf9
+  - path: internal/cli/commands_runs.go
+    lines: 378-382
+    hash: 3816c26d42f8d71f
+    anchor: 209df674a3d7da40
+  - path: internal/cli/commands_runs.go
+    lines: 312-314
+    hash: 3816c26d42f8d71f
+    anchor: 5a697f2df486d9ec
+  - path: internal/cli/commands_runs.go
+    lines: 464-495
+    hash: 3816c26d42f8d71f
+    anchor: 93aae7e22f472b9b
+  - path: internal/cli/commands_runs.go
+    lines: 500-515
+    hash: 3816c26d42f8d71f
+    anchor: ff0df59599028d39
+  - path: internal/cli/commands_runs.go
+    lines: 405-432
+    hash: 3816c26d42f8d71f
+    anchor: 35fc1c130224f0be
+  - path: internal/cli/commands_runs.go
+    lines: 384-401
+    hash: 3816c26d42f8d71f
+    anchor: e535755fd2570ab4
+  - path: internal/cli/commands_runs.go
+    lines: 434-441
+    hash: 3816c26d42f8d71f
+    anchor: 1805afdced431ec4
+  - path: internal/cli/commands_runs.go
+    lines: 443-451
+    hash: 3816c26d42f8d71f
+    anchor: 4bb28fc147320208
+  - path: internal/cli/commands_runs.go
+    lines: 519-559
+    hash: 3816c26d42f8d71f
+    anchor: 50f546f11ff99d9b
 related:
   - modules/cli
   - modules/observe
@@ -56,12 +124,12 @@ basis: source
 managed: true
 origin:
   by: agent:paseo-default
-  run: 20261204T105555Z-2af228
-  commit: 74a64bc739616faacc2c6cbc1d06761edd4a91ff
-  at: "2026-12-04T11:11:23Z"
+  run: 20261223T050821Z-ab472a
+  commit: 0de7839b6b4d882402f51b0d8d205e513d95de43
+  at: "2026-12-23T05:14:47Z"
 scope_state:
-  files: 14
-  hash: 2ae7eb21f242c887
+  files: 17
+  hash: 22284fcaaacc744a
 ---
 
 ## Responsibility
@@ -70,27 +138,27 @@ scope_state:
 
 ## What a run record persists
 
-All reads go through `observe.Store`, scoped to one worktree at `<stateHome>/worktrees/<worktree>/runs/<run-id>/` containing a summary plus an optional `events.jsonl`; legacy single-file `<run-id>.json` records are also listed. Retention is `DefaultMaxRuns = 50`, `events.jsonl` is capped at `DefaultMaxEventsBytes` = 32 MiB, and per-record size limits are 16 MiB / 64 KiB (`internal/observe/store.go:20-25`, `:84-92`). The persisted metadata is `observe.RunMeta` (`internal/observe/store.go:36-64`): status, pid, operation/executor, requested vs observed model, concurrency, task counters (`planned/published/unchanged/rejected/failed/skipped`), duration, `CacheHitRate *float64`, `Cost *CostSummary`, an `EvidenceReceipt` for recording health, and a `Legacy` flag. `RunRecord` wraps it with `Dir`, `SummaryPath`, `EventsPath` and raw `SummaryBytes` (`internal/observe/store.go:66-74`).
+All reads go through `observe.Store`, scoped to one worktree at `<stateHome>/worktrees/<worktree>/runs/<run-id>/` containing a summary plus an optional `events.jsonl`; legacy single-file `<run-id>.json` records are also listed. Retention is `DefaultMaxRuns = 50`, `events.jsonl` is capped at `DefaultMaxEventsBytes` = 32 MiB, and per-record size limits are 16 MiB / 64 KiB (`internal/observe/store.go:20-25`, `internal/observe/store.go:76-107`). The persisted metadata is `observe.RunMeta` (`internal/observe/store.go:36-64`): status, pid, operation/executor, requested vs observed model, concurrency, task counters (`planned/published/unchanged/rejected/failed/skipped`), duration, `CacheHitRate *float64`, `Cost *CostSummary`, an `EvidenceReceipt` for recording health, and a `Legacy` flag. `RunRecord` wraps it with `Dir`, `SummaryPath`, `EventsPath` and raw `SummaryBytes` (`internal/observe/store.go:66-74`).
 
-Opening history deliberately bypasses the knowledge engine — the comment at `internal/cli/commands_runs.go:75-86` notes that opening the engine can recover pending publication transactions and create state directories; `openRunHistory` instead discovers the project and returns `observe.NewWorktreeStore(p.Home, filepath.Base(p.StateDir))`.
+Opening history deliberately bypasses the knowledge engine — the comment at `internal/cli/commands_runs.go:75-89` notes that opening the engine can recover pending publication transactions and create state directories; `openRunHistory` instead discovers the project, creates `observe.NewWorktreeStore(p.Home, filepath.Base(p.StateDir()))`, calls `st.SetPortableDir(p.StoreDir())` to mirror `catalog.json` to the project's portable store directory, and calls `st.SetPortableAuthoritative(p.Config.SyncEnabled())` so `<portableDir>/catalog.json` takes precedence over the local `StateDir` cache when Git Wiki sync is enabled (`internal/observe/store.go:76-107`).
 
 ## Command shapes and flags
 
-Dispatch: `cmdRuns` maps the subcommand token `list|show|watch` (`internal/cli/commands_runs.go:92-112`).
+Dispatch: `cmdRuns` maps the subcommand token `list|show|watch` (`internal/cli/commands_runs.go:95-115`).
 
-- **`runs list [--limit N]`** (default 20, `:114-140`): JSON mode emits `{"active": <string>, "runs": [RunMeta]}`; plain mode prints an `active:` line then a table of RUN, STATUS, OP, EXECUTOR, TASKS (`published+unchanged/planned`), CACHE HIT (or `unmeasured`), DURATION seconds via `printRunList` (`:142-164`).
-- **`runs show [latest|<run-id>]`** (`:166-253`): resolves through `st.Resolve`, mapping `fs.ErrNotExist` to `engine.CodeNotFound`. JSON shape is `{runId, meta, legacy}` plus optional `report` (`generate.ReadRunReport`, with `rep.Evidence` overwritten from meta) and `eventsDiagnostics` when `EventsPath` is set. Plain mode renders the report, a per-worker breakdown line (`reqs= prompt= cached= hit= tools=`), and an events line reporting valid lines, corrupt line numbers, `[truncated at size cap]`, missing events, and `[terminal event missing]` when status is not `running`.
-- **`runs watch [latest|<run-id>]`** (`:255-298`): `--output auto|plain|jsonl` (default auto) and `--interval` in ms (default 250, clamped 1–60000; `--output json` is rejected because watch is a stream). A historical global `--json` with no explicit mode is downgraded to JSONL streaming (`:261-265`). Tailing uses `observe.NewMonitor` with `MaxConcurrency` from the run's meta, and a poll floor of 50 ms.
+- **`runs list [--limit N]`** (default 20, `internal/cli/commands_runs.go:117-143`): JSON mode emits `{"active": <string>, "runs": [RunMeta]}`; plain mode prints an `active:` line then a table of RUN, STATUS, OP, EXECUTOR, TASKS (`published+unchanged/planned`), CACHE HIT (or `unmeasured`), DURATION seconds via `printRunList` (`internal/cli/commands_runs.go:145-167`).
+- **`runs show [latest|<run-id>]`** (`internal/cli/commands_runs.go:169-256`): resolves through `st.Resolve`, mapping `fs.ErrNotExist` to `engine.CodeNotFound`. JSON shape is `{runId, meta, legacy}` plus optional `report` (`generate.ReadRunReport`, with `rep.Evidence` overwritten from meta) and `eventsDiagnostics` when `EventsPath` is set. Plain mode renders the report, a per-worker breakdown line (`reqs= prompt= cached= hit= tools=`), and an events line reporting valid lines, corrupt line numbers, `[truncated at size cap]`, missing events, and `[terminal event missing]` when status is not `running`.
+- **`runs watch [latest|<run-id>]`** (`internal/cli/commands_runs.go:258-301`): `--output auto|plain|jsonl` (default auto) and `--interval` in ms (default 250, validated 1–60000; `--output json` is rejected because watch is a stream). A historical global `--json` with no explicit mode is downgraded to JSONL streaming (`internal/cli/commands_runs.go:264-268`). Tailing uses `observe.NewMonitor` with `MaxConcurrency` from the run's meta, and a poll floor of 50 ms.
 
 ## `logs` and event stream semantics
 
-`cmdLogs` (`:300-373`) filters with `--run` (default `latest`), `--task`, `--worker` (numeric input gets a `W` prefix; matching is case-insensitive — `normalizeWorkerFilter`, `:450-459`), `--type` (event-type prefix), `--follow`, and `--limit N` (last N matching events, held in a ring buffer rotated by `slicesRotate`, `:375-379`). JSON mode buffers into `{"runId", "events", "diagnostics"}`; JSONL mode (`--json` + `--follow` auto-switches, `:309-311`) emits one redacted `observe.Event` per line. Plain rows come from `printLogEvent` (`:461-492`): `HH:MM:SS #seq type worker task` plus `status=`, `tool=`, `dur=`, token counts, cache hit rate, and message. `textColumn` (`:497-512`) pads CJK characters as two cells.
+`cmdLogs` (`internal/cli/commands_runs.go:303-376`) filters with `--run` (default `latest`), `--task`, `--worker` (numeric input gets a `W` prefix; matching is case-insensitive — `normalizeWorkerFilter`, `internal/cli/commands_runs.go:453-462`), `--type` (event-type prefix), `--follow`, and `--limit N` (last N matching events, held in a ring buffer rotated by `slicesRotate`, `internal/cli/commands_runs.go:378-382`). JSON mode buffers into `{"runId", "events", "diagnostics"}`; JSONL mode (`--json` + `--follow` auto-switches, `internal/cli/commands_runs.go:312-314`) emits one redacted `observe.Event` per line. Plain rows come from `printLogEvent` (`internal/cli/commands_runs.go:464-495`): `HH:MM:SS #seq type worker task` plus `status=`, `tool=`, `dur=`, token counts, cache hit rate, and message. `textColumn` (`internal/cli/commands_runs.go:500-515`) pads CJK characters as two cells.
 
-The tailing loop `readRunEvents` (`:402-429`) pins the `events.jsonl` file, then samples `st.ActiveID()` before each pass so the first pass after the writer releases its holder drains final bytes; it stops when not following, when the run is no longer active, or when a terminal event is seen. `openRunEvents` (`:381-398`) is the shared lookup and surfaces "run X has no events.jsonl" as `CodeNotFound`. Diagnostics warnings (corrupt lines, truncated/missing events) go to stderr via `warnEventDiagnostics` (`:431-438`). `observerOutputError` (`:440-448`) routes post-stream errors to stderr rather than emitting a fabricated sequence-1 JSONL failure frame.
+The tailing loop `readRunEvents` (`internal/cli/commands_runs.go:405-432`) pins the `events.jsonl` file, then samples `st.ActiveID()` before each pass so the first pass after the writer releases its holder drains final bytes; it stops when not following, when the run is no longer active, or when a terminal event is seen. `openRunEvents` (`internal/cli/commands_runs.go:384-401`) is the shared lookup and surfaces "run X has no events.jsonl" as `CodeNotFound`. Diagnostics warnings (corrupt lines, truncated/missing events) go to stderr via `warnEventDiagnostics` (`internal/cli/commands_runs.go:434-441`). `observerOutputError` (`internal/cli/commands_runs.go:443-451`) routes post-stream errors to stderr rather than emitting a fabricated sequence-1 JSONL failure frame.
 
 ## `progress`
 
-`cmdProgress` (`:514-539`) prints a live snapshot from `st.ReadProgress()` without scanning the repository: `run= stage= active= done=x/y (pct) running= failed=`, or `{"progress": <snap>}` in JSON mode; a nil snapshot prints "No generation progress recorded yet."
+`cmdProgress` (`internal/cli/commands_runs.go:519-559`) takes no positional arguments or command-specific flags (`newFlags("progress", 0, 0)`) and prints a lightweight live progressive catalog and generation snapshot from `st.ReadProgress()` without scanning the repository: `run= stage= active= done=x/y (pct) running= failed=`, while a nil snapshot prints "No generation progress recorded yet." In JSON mode it emits `{"progress": <snap>}` and, when `st.ReadCatalog()` succeeds with non-empty `cat.Nodes`, adds `"catalog_order"` mapping each non-empty node `ID` to `Order` (or its 1-based slice index when `Order <= 0`). Write errors route through `observerOutputError`.
 
 ## Output-shape note: JSON vs JSONL
 
@@ -99,7 +167,7 @@ The tailing loop `readRunEvents` (`:402-429`) pins the `events.jsonl` file, then
 ```mermaid
 flowchart LR
   A["rwiki runs/logs/progress"] --> B["openRunHistory (observe.NewWorktreeStore)"]
-  B --> C["Store.List / Resolve / Lookup / ReadProgress"]
+  B --> C["Store.List / Resolve / Lookup / ReadProgress / ReadCatalog"]
   B --> D["openRunEvents → st.OpenEvents"]
   D --> E["readRunEvents poll loop (ActiveID sample)"]
   E --> F["Monitor / printLogEvent / outputResult"]

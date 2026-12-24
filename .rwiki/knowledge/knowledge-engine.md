@@ -22,28 +22,28 @@ scope:
   - /internal/plan/
 sources:
   - path: internal/engine/engine.go
-    lines: 24-49
-    hash: bbbf80f0b2b9231b
-    anchor: b904da5d2f1cc81a
-  - path: internal/engine/retrieve.go
-    lines: 24-27
-    hash: 47384876380bc8c1
-    anchor: abfd50b2600b25d2
-  - path: internal/engine/engine.go
     lines: 1-5
-    hash: bbbf80f0b2b9231b
+    hash: a591e76aa0046296
     anchor: 84d81c7ec8dfc604
   - path: internal/engine/engine.go
-    lines: 62-79
-    hash: bbbf80f0b2b9231b
-    anchor: 782c4d08fd7f8638
+    lines: 24-57
+    hash: a591e76aa0046296
+    anchor: a7c6f308a9ccf0fa
   - path: internal/engine/engine.go
-    lines: 100-145
-    hash: bbbf80f0b2b9231b
-    anchor: 03e9a889631d1bac
+    lines: 70-88
+    hash: a591e76aa0046296
+    anchor: 9dcf44a195d650c9
   - path: internal/engine/engine.go
-    lines: 93-98
-    hash: bbbf80f0b2b9231b
+    lines: 108-187
+    hash: a591e76aa0046296
+    anchor: 7d8055632a230594
+  - path: internal/engine/engine.go
+    lines: 212-234
+    hash: a591e76aa0046296
+    anchor: b41237392456950f
+  - path: internal/engine/engine.go
+    lines: 101-106
+    hash: a591e76aa0046296
     anchor: d35d9085a6b234a9
   - path: internal/knowledge/entry.go
     lines: 23-37
@@ -86,37 +86,65 @@ sources:
     hash: b4e2c3b772278698
     anchor: f45fa7b99ab25062
   - path: internal/engine/retrieve.go
-    lines: 249-288
-    hash: 47384876380bc8c1
+    lines: 21-27
+    hash: 1f6fc87a7492c170
+    anchor: 3246088e634d771b
+  - path: internal/engine/retrieve.go
+    lines: 198-214
+    hash: 1f6fc87a7492c170
+    anchor: 595838d6621872f9
+  - path: internal/engine/retrieve.go
+    lines: 401-453
+    hash: 1f6fc87a7492c170
+    anchor: a813d8e7be85000d
+  - path: internal/engine/retrieve.go
+    lines: 250-289
+    hash: 1f6fc87a7492c170
     anchor: ff527d930a7255c9
   - path: internal/engine/retrieve.go
-    lines: 115-165
-    hash: 47384876380bc8c1
+    lines: 116-166
+    hash: 1f6fc87a7492c170
     anchor: 923b68341b5d9129
   - path: internal/engine/retrieve.go
-    lines: 393-494
-    hash: 47384876380bc8c1
-    anchor: 5562a0614bf3b2f0
+    lines: 30-46
+    hash: 1f6fc87a7492c170
+    anchor: 9c040156cb49382d
   - path: internal/engine/retrieve.go
-    lines: 496-569
-    hash: 47384876380bc8c1
+    lines: 79-99
+    hash: 1f6fc87a7492c170
+    anchor: 80f9c2e5aa28c8b3
+  - path: internal/engine/retrieve.go
+    lines: 339-366
+    hash: 1f6fc87a7492c170
+    anchor: adb7e1a5f9d89fca
+  - path: internal/engine/retrieve.go
+    lines: 398-504
+    hash: 1f6fc87a7492c170
+    anchor: c3cb836d3dd8b36b
+  - path: internal/engine/retrieve.go
+    lines: 506-579
+    hash: 1f6fc87a7492c170
     anchor: a20309bd4b27332e
   - path: internal/engine/retrieve.go
-    lines: 369-391
-    hash: 47384876380bc8c1
+    lines: 374-396
+    hash: 1f6fc87a7492c170
     anchor: 3f29b6ce9f42c1bd
   - path: internal/evidence/freshness.go
-    lines: 469-511
-    hash: 02a7b73c9fc28514
+    lines: 476-518
+    hash: 10bc75a2115ff912
     anchor: e58cc0853a97ba14
   - path: internal/engine/submit.go
     lines: 157-301
     hash: 04100c84c3e6fb72
     anchor: 6be2217c779d205d
   - path: internal/evidence/freshness.go
-    lines: 260-310
-    hash: 02a7b73c9fc28514
+    lines: 267-317
+    hash: 10bc75a2115ff912
     anchor: e8c5bafa36666441
+  - path: internal/evidence/freshness.go
+    lines: 416-474
+    hash: 10bc75a2115ff912
+    anchor: 09589354c599b1e1
   - path: internal/engine/submit.go
     lines: 187-247
     hash: 04100c84c3e6fb72
@@ -146,25 +174,41 @@ sources:
     hash: b2216e4eff27c0a2
     anchor: 83b88d381bb84b34
   - path: internal/evidence/freshness.go
-    lines: 139-254
-    hash: 02a7b73c9fc28514
-    anchor: 54dd67e2af498d1b
+    lines: 22-59
+    hash: 10bc75a2115ff912
+    anchor: 30958cfb259c8a88
+  - path: internal/evidence/freshness.go
+    lines: 139-216
+    hash: 10bc75a2115ff912
+    anchor: 7be8f91826929278
+  - path: internal/evidence/freshness.go
+    lines: 227-261
+    hash: 10bc75a2115ff912
+    anchor: 5182ddbab54e653f
   - path: internal/plan/plan.go
     lines: 42-76
-    hash: 48c98a3a40a8e8f9
+    hash: 6fc6fa99b3456999
     anchor: e2cc07e39f8c851b
   - path: internal/plan/plan.go
-    lines: 79-165
-    hash: 48c98a3a40a8e8f9
-    anchor: 263d4ef5b89907f1
+    lines: 79-182
+    hash: 6fc6fa99b3456999
+    anchor: ceebac09c0ae6a31
   - path: internal/plan/plan.go
-    lines: 144-161
-    hash: 48c98a3a40a8e8f9
+    lines: 205-236
+    hash: 6fc6fa99b3456999
+    anchor: ce2ed6e5ac041887
+  - path: internal/plan/plan.go
+    lines: 400-431
+    hash: 6fc6fa99b3456999
+    anchor: 8adeb2e2a4464ece
+  - path: internal/plan/plan.go
+    lines: 161-178
+    hash: 6fc6fa99b3456999
     anchor: 55d9c4021ec4b157
   - path: internal/engine/retrieve.go
-    lines: 69-98
-    hash: 47384876380bc8c1
-    anchor: 0912c5958da0caa8
+    lines: 70-99
+    hash: 1f6fc87a7492c170
+    anchor: 6c96fe92f30564bd
   - path: internal/plan/layout.go
     lines: 22-78
     hash: 877b410714d97757
@@ -175,11 +219,11 @@ sources:
     anchor: 0286ae31df4557c4
   - path: internal/evidence/freshness.go
     lines: 99-122
-    hash: 02a7b73c9fc28514
+    hash: 10bc75a2115ff912
     anchor: b7c439cf8245c118
   - path: internal/engine/retrieve.go
-    lines: 427-429
-    hash: 47384876380bc8c1
+    lines: 437-439
+    hash: 1f6fc87a7492c170
     anchor: 9fd9d78aa2cb3848
 related:
   - modules/engine
@@ -191,12 +235,12 @@ basis: source
 managed: true
 origin:
   by: agent:paseo-default
-  run: 20261204T105555Z-2af228
-  commit: 74a64bc739616faacc2c6cbc1d06761edd4a91ff
-  at: "2026-12-04T11:01:54Z"
+  run: 20261223T050821Z-ab472a
+  commit: 0de7839b6b4d882402f51b0d8d205e513d95de43
+  at: "2026-12-23T05:12:11Z"
 scope_state:
-  files: 26
-  hash: 661b1d05ab5510d3
+  files: 27
+  hash: a9ae19ea5acdaeb0
 ---
 
 ## Responsibility
@@ -204,13 +248,27 @@ scope_state:
 Every front end (CLI, skills, hooks, generators) goes through `engine.Engine`
 (`internal/engine/engine.go:1-5`). An engine is one open project: it wraps
 `project.Project`, a policy-checked file root (`fsx.Root`), the atomic
-knowledge store (`modules/store`), and one `evidence.Checker` bound to the
-root's file inventory (`internal/engine/engine.go:62-79`). Entries load lazily
-once per engine into `Item`s (id, file, parsed `Entry`, sections, cached
-freshness); the BM25F index builds on first `Search` only, so `read`,
-`sources`, `status` skip ranking cost (`internal/engine/engine.go:100-145`).
-After publishing, `Reset` drops the cache so the next call sees the new
-files (`internal/engine/engine.go:93-98`).
+knowledge store (`modules/store`, opened at `p.StoreDir()` with backups under
+`p.StateDir()`), and one `evidence.Checker` bound to the root's file
+inventory (`internal/engine/engine.go:24-57`,
+`internal/engine/engine.go:70-88`). `Engine.DisablePreviewOverlay` disables
+overlaying feature-branch local preview entries over the canonical store (used
+by sync/push operations), and `Item.Preview` flags items loaded from that
+overlay (`internal/engine/engine.go:24-57`). Entries load lazily once per
+engine into `Item`s (id, file, parsed `Entry`, sections, `Preview`, and two
+cached freshness states: `fresh` and `freshSources`); when
+`!e.DisablePreviewOverlay && e.P.Git != nil`, `load` composes entries from
+`project.PreviewDir(e.P.StateDir(), branch)` for `e.P.EffectiveBranch` on top
+of canonical entries (replacing matching IDs, appending new ones, ignoring
+`pStore.Files()` errors while storing per-file read/parse errors on `Item.Err`,
+and re-sorting by ID). The BM25F index builds on first `Search` only, so
+`read`, `sources`, `status` skip ranking cost
+(`internal/engine/engine.go:108-187`). `Engine.Freshness` evaluates full
+freshness including scope drift and populates both caches, while
+`Engine.FreshnessSources` evaluates cited sources without scanning the full
+repository inventory when `Drift` is not reported
+(`internal/engine/engine.go:212-234`). After publishing, `Reset` drops the
+cache so the next call sees the new files (`internal/engine/engine.go:101-106`).
 
 ```mermaid
 flowchart LR
@@ -264,26 +322,32 @@ sections with a ≤160-char snippet from the best-matching line, using
 
 ## Bounded retrieval and progressive loading
 
-All output is token-budgeted with `index.EstimateTokens`. Defaults:
-search budget 3000 / limit 8 / 2 sections; read 4000; sources 3000
-(`internal/engine/retrieve.go:24-27`, `197-213`, `396-442`). `Search`
-accumulates cost per hit (`SearchHit.Cost`), always returns at least the
-first hit even when it cannot fit (snippets dropped, `truncated` set), and
-stops at the limit
-(`internal/engine/retrieve.go:249-288`). `Overview` prints
+All output is token-budgeted with `index.EstimateTokens`. Defaults: overview
+budget 1500; search budget 2000 / limit 8 / 2 sections; read 4000; sources 3000
+(`internal/engine/retrieve.go:21-27`, `internal/engine/retrieve.go:198-214`,
+`internal/engine/retrieve.go:401-453`). `Search` accumulates cost per hit
+(`SearchHit.Cost`), always returns at least the first hit even when it cannot
+fit (snippets dropped, `truncated` set), and stops at the limit
+(`internal/engine/retrieve.go:250-289`). `Overview` prints
 overview/architecture summaries first, then an id+title catalog by kind until
-the budget is spent, counting `Omitted` (`internal/engine/retrieve.go:115-165`).
-`Read` returns the whole entry or one section anchor: when content does not
-fit the budget, whole sections are returned in order and `Next` names the
-first section left out; if even the first section does not fit it is cut at
-line granularity with a truncation marker
-(`internal/engine/retrieve.go:393-494`). `Sources` shows excerpts/diffs of
-cited sources, attaching a file's git diff once to its first changed source,
-and lists `Omitted` refs that did not fit the budget
-(`internal/engine/retrieve.go:496-569`). `Editable` returns the entry in
+the budget is spent, counting `Omitted` (`internal/engine/retrieve.go:116-166`);
+`EntryRef` carries `Preview` (`json:"preview,omitempty"`) populated from
+`it.Preview`, and `ref` and `counts` use `FreshnessSources` so listing and
+status summaries skip full-repo drift scans (`internal/engine/retrieve.go:30-46`,
+`internal/engine/retrieve.go:79-99`). `Read` returns the whole entry or one
+section anchor along with per-source `ReadResult.Sources` statuses and optional
+`Drift`, and `ReadOptions.NoDrift` selects `FreshnessSources` to skip the
+inventory drift scan (`internal/engine/retrieve.go:339-366`,
+`internal/engine/retrieve.go:401-453`). When content does not fit the budget,
+whole sections are returned in order and `Next` names the first section left
+out; if even the first section does not fit it is cut at line granularity with
+a truncation marker (`internal/engine/retrieve.go:398-504`). `Sources` shows
+excerpts/diffs of cited sources, attaching a file's git diff once to its first
+changed source, and lists `Omitted` refs that did not fit the budget
+(`internal/engine/retrieve.go:506-579`). `Editable` returns the entry in
 author form: stamps removed, header sources that only repeat a body citation
 dropped, so editing the body edits the evidence
-(`internal/engine/retrieve.go:369-391`, `internal/evidence/freshness.go:469-511`).
+(`internal/engine/retrieve.go:374-396`, `internal/evidence/freshness.go:476-518`).
 
 ## Publish path: validation, stamping, atomic submit
 
@@ -293,13 +357,13 @@ and folds body citations into `Sources` (deduped by path+lines; a bare
 mention is not folded when the file already has ranged evidence), records the
 current hash, an anchor for ranged citations, and `ScopeState`; unresolvable
 explicit citations or files excluded by policy are errors
-(`internal/evidence/freshness.go:260-310`, `409-467`). Then structural
-validation, optional `AuthorizeSources`, a read-hash guard (a cited file that
-changed after the author read it is rejected as `source_changed`), duplicate
-id, `basis: confirmed` without `--confirmed`, and the curated guard:
-replacing an unmanaged entry needs `--force` unless identical
-(`internal/engine/submit.go:187-247`). New entries are managed by default,
-except human-authored/`--curated` ones; refreshes keep the previous
+(`internal/evidence/freshness.go:267-317`, `internal/evidence/freshness.go:416-474`).
+Then structural validation, optional `AuthorizeSources`, a read-hash guard (a
+cited file that changed after the author read it is rejected as
+`source_changed`), duplicate id, `basis: confirmed` without `--confirmed`, and
+the curated guard: replacing an unmanaged entry needs `--force` unless
+identical (`internal/engine/submit.go:187-247`). New entries are managed by
+default, except human-authored/`--curated` ones; refreshes keep the previous
 management decision (`internal/engine/submit.go:217-230`). Anything over
 `store.MaxEntryBytes` rejects the whole submission; accepted changes publish
 atomically via `Store.Publish` (each carrying an optional `IfMatch` revision
@@ -318,17 +382,20 @@ anchor, so uncommitted edits and other branches are judged correctly
 (`internal/evidence/anchor.go:1-17`). Anchors combine FNV-1a line hashes with
 a polynomial rolling hash, and `locate` finds a moved block's new position in
 one pass, preferring the occurrence nearest the recorded start
-(`internal/evidence/anchor.go:32-99`). `Checker.Check` per source: same
-hash → `ok`; block text unchanged but file changed elsewhere → `in_place`
-(fresh); block relocated → `moved` (fresh, `Current` lines reported);
-content changed → `changed`; file gone/unreadable → `missing`; file now
-excluded by ignore/security policy → `excluded` (ignore-rule changes thus
-invalidate citations and make entries stale); no recorded hash → `unhashed`.
-An entry is `stale` on changed/missing/excluded, `unknown` when no file
-source is checkable, and drift (scope membership count + 16-hex hash of
-matched files) is reported separately — it signals possible coverage loss
-but never staleness by itself
-(`internal/evidence/freshness.go:139-254`, `22-59`).
+(`internal/evidence/anchor.go:32-99`). `Checker.CheckSources` evaluates each
+source without scanning the repository inventory: same hash → `ok`; block text
+unchanged but file changed elsewhere → `in_place` (fresh); block relocated →
+`moved` (fresh, `Current` lines reported); content changed → `changed`; file
+gone/unreadable → `missing`; file now excluded by ignore/security policy →
+`excluded` (ignore-rule changes thus invalidate citations and make entries
+stale); no recorded hash → `unhashed` (`internal/evidence/freshness.go:22-59`,
+`internal/evidence/freshness.go:139-216`). An entry is `stale` on
+changed/missing/excluded, `unknown` when no file source is checkable, and
+`Checker.Check` additionally computes drift (scope membership count + 16-hex
+hash of matched files), which is reported separately — it signals possible
+coverage loss but never staleness by itself
+(`internal/evidence/freshness.go:22-59`, `internal/evidence/freshness.go:139-216`,
+`internal/evidence/freshness.go:227-261`).
 
 ## Incremental update planning
 
@@ -339,15 +406,22 @@ managed, stale sources, drifted flag, cited files)
 modules (ranked "read first" files via `rankFiles`, 12 max), architecture
 (phase 2, built on module entries), overview (phase 3), testing and one
 `decision` per ADR (phase 4, ids disambiguated by nearest parent dir)
-(`internal/plan/plan.go:79-165`, `188-219`). Existing managed entries get
-`refresh` tasks (phase 0) when stale, or `extend` tasks when scope drifted
-(`internal/plan/plan.go:144-161`). Curated entries are planned only when
+(`internal/plan/plan.go:79-182`, `internal/plan/plan.go:205-236`). A module
+is treated as already covered when every non-test code file inside it matches
+`existingScopes` collected from entries satisfying `isCoveringEntry` (non-empty
+`Scope` and ID neither `overview` nor `architecture`), falling back to probing
+`m.Dir + "/x.go"` (or `"x.go"` when `m.Dir == ""`) only when the module has no
+non-test code files (`internal/plan/plan.go:79-182`,
+`internal/plan/plan.go:400-431`). Existing managed entries get `refresh` tasks
+(phase 0) when stale, or `extend` tasks when scope drifted
+(`internal/plan/plan.go:161-178`). Curated entries are planned only when
 `IncludeCurated` and are never auto-executed. Each task brief names the exact
 commands to use — `rwiki read <id> --editable` plus `rwiki sources <id>
 --diff` for refresh, uncited scope files for extend — and `Coverage`
-reports what percent of non-test code files fall under module-entry scopes,
-which `status`-style output surfaces alongside fresh/stale/unknown counts
-(`internal/engine/retrieve.go:69-98`). Module discovery classifies code by
+reports what percent of non-test code files fall under covering entries' scopes
+(`isCoveringEntry`), which `status`-style output surfaces alongside
+fresh/stale/unknown counts (`internal/plan/plan.go:400-431`,
+`internal/engine/retrieve.go:70-99`). Module discovery classifies code by
 extension/manifest/test heuristics and skips non-module directories such as
 docs, examples and benchmarks
 (`internal/plan/layout.go:22-78`).
@@ -362,4 +436,4 @@ docs, examples and benchmarks
   (`internal/evidence/freshness.go:99-122`).
 - `Read` section matching is by anchor; a missing section is a
   `not_found` error whose hint points to `--toc`
-  (`internal/engine/retrieve.go:427-429`).
+  (`internal/engine/retrieve.go:437-439`).

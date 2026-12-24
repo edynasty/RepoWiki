@@ -115,16 +115,20 @@ sources:
     hash: f37065778f26df4e
     anchor: e5ad9e4289b158f6
   - path: docs/CACHE_ARCHITECTURE.md
-    lines: 61-92
-    hash: a542bfdc1e2c82c2
-    anchor: 61f2005a9f8f8924
+    lines: 61-93
+    hash: f71df587850007bb
+    anchor: c559a205e83f6a0b
+  - path: docs/CACHE_ARCHITECTURE.md
+    lines: 78-79
+    hash: f71df587850007bb
+    anchor: c0b950d6e9082542
   - path: docs/ARCHITECTURE.md
     lines: 242-246
     hash: a31be9652d9e3349
     anchor: 925cbc3e582c91c2
   - path: docs/CACHE_ARCHITECTURE.md
     lines: 28-35
-    hash: a542bfdc1e2c82c2
+    hash: f71df587850007bb
     anchor: fc641cca3eadd9ea
   - path: docs/SECURITY_MODEL.md
     lines: 8-38
@@ -189,9 +193,9 @@ basis: documented
 managed: true
 origin:
   by: agent:paseo-default
-  run: 20261204T105555Z-2af228
-  commit: 74a64bc739616faacc2c6cbc1d06761edd4a91ff
-  at: "2026-12-04T11:00:51Z"
+  run: 20261223T115934Z-e12b5c
+  commit: 6193b2031c113d73bcbc025e77e4a963355ca24c
+  at: "2026-12-23T12:01:06Z"
 scope_state:
   files: 34
   hash: 84ee4c73962cbaaa
@@ -250,7 +254,7 @@ All file reads, listings, discovery, LLM tool calls, citation checks, freshness 
 
 ## Cache-aware execution layer
 
-For model calls, RepoWiki owns a layered prefix layout: canonical sorted tool definitions, stable program instructions, and a stable untrusted project data message shared across tasks, followed by the task prompt and strictly append-only conversation history; context compaction is an explicit Context Epoch Reset that keeps the immutable prefix, task, and latest tool batch while dropping earlier drafts (`docs/CACHE_ARCHITECTURE.md:61-92`). The cache-aware parallel scheduler adds module/prefix-affinity worker queues with tail work-stealing and bounded startup staggering, and `internal/observe` provides bounded events, run history, and token-weighted cache/cost metering without altering the knowledge base (`docs/ARCHITECTURE.md:242-246`, `docs/CACHE_ARCHITECTURE.md:28-35`).
+For model calls, RepoWiki owns a layered prefix layout: canonical sorted tool definitions, stable program instructions, and a stable untrusted project data message shared across tasks, followed by the task prompt and strictly append-only conversation history; context compaction is an explicit Context Epoch Reset that keeps the immutable prefix, task, and latest tool batch while dropping earlier drafts (`docs/CACHE_ARCHITECTURE.md:61-93`). Agent presets have their own cache behavior: the built-in `agy` preset may continue only the current entry's verified conversation for validator feedback (not another entry's session or the most recent global conversation), with `cache.enabled: off` requesting independent invocations; the built-in OMP preset passes a stable `--prompt-cache-key` for sibling entries, separate from catalog planning, while keeping sessions ephemeral and independent, and skips that hint and its startup stagger when caching is disabled. Provider cache hits are reported only from native usage (`docs/CACHE_ARCHITECTURE.md:78-79`). The cache-aware parallel scheduler adds module/prefix-affinity worker queues with tail work-stealing and bounded startup staggering, and `internal/observe` provides bounded events, run history, and token-weighted cache/cost metering without altering the knowledge base (`docs/ARCHITECTURE.md:242-246`, `docs/CACHE_ARCHITECTURE.md:28-35`).
 
 ## Security model (high level)
 

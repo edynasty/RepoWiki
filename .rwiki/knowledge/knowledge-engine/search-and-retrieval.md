@@ -45,40 +45,72 @@ sources:
     hash: b4e2c3b772278698
     anchor: f45fa7b99ab25062
   - path: internal/engine/engine.go
-    lines: 24-48
-    hash: bbbf80f0b2b9231b
-    anchor: 15b0fb6eb45f6406
+    lines: 70-88
+    hash: a591e76aa0046296
+    anchor: 9dcf44a195d650c9
   - path: internal/engine/engine.go
-    lines: 100-145
-    hash: bbbf80f0b2b9231b
-    anchor: 03e9a889631d1bac
+    lines: 24-57
+    hash: a591e76aa0046296
+    anchor: a7c6f308a9ccf0fa
+  - path: internal/engine/engine.go
+    lines: 173-187
+    hash: a591e76aa0046296
+    anchor: 206936ed9b066a0e
+  - path: internal/engine/engine.go
+    lines: 135-168
+    hash: a591e76aa0046296
+    anchor: bb6a1f62887124a0
+  - path: internal/engine/engine.go
+    lines: 99-106
+    hash: a591e76aa0046296
+    anchor: cd83c771cd080814
+  - path: internal/engine/engine.go
+    lines: 212-234
+    hash: a591e76aa0046296
+    anchor: b41237392456950f
   - path: internal/engine/retrieve.go
-    lines: 19-45
-    hash: 47384876380bc8c1
-    anchor: ea3eabd693cbdb1e
+    lines: 19-46
+    hash: 1f6fc87a7492c170
+    anchor: f0af4dcf46b33b4e
   - path: internal/engine/retrieve.go
-    lines: 118-165
-    hash: 47384876380bc8c1
+    lines: 79-99
+    hash: 1f6fc87a7492c170
+    anchor: 80f9c2e5aa28c8b3
+  - path: internal/engine/retrieve.go
+    lines: 59-68
+    hash: 1f6fc87a7492c170
+    anchor: 44b6d20512420193
+  - path: internal/engine/retrieve.go
+    lines: 119-166
+    hash: 1f6fc87a7492c170
     anchor: b446bb31272dce2e
   - path: internal/engine/retrieve.go
-    lines: 196-289
-    hash: 47384876380bc8c1
+    lines: 197-290
+    hash: 1f6fc87a7492c170
     anchor: 3002ff618e3c04cb
   - path: internal/engine/retrieve.go
-    lines: 296-344
-    hash: 47384876380bc8c1
-    anchor: 6992ef6e920a2fcf
+    lines: 297-329
+    hash: 1f6fc87a7492c170
+    anchor: e801f91a5fc4139d
   - path: internal/engine/retrieve.go
-    lines: 393-494
-    hash: 47384876380bc8c1
-    anchor: 5562a0614bf3b2f0
+    lines: 401-452
+    hash: 1f6fc87a7492c170
+    anchor: ce97731ef11de4f8
   - path: internal/engine/retrieve.go
-    lines: 529-596
-    hash: 47384876380bc8c1
+    lines: 454-504
+    hash: 1f6fc87a7492c170
+    anchor: 768792ad041633d1
+  - path: internal/engine/retrieve.go
+    lines: 339-366
+    hash: 1f6fc87a7492c170
+    anchor: adb7e1a5f9d89fca
+  - path: internal/engine/retrieve.go
+    lines: 539-606
+    hash: 1f6fc87a7492c170
     anchor: e040eb53dcf50c4e
   - path: internal/engine/retrieve.go
-    lines: 598-637
-    hash: 47384876380bc8c1
+    lines: 608-647
+    hash: 1f6fc87a7492c170
     anchor: 08ad6d8bee22ec9a
 related:
   - modules/knowledge
@@ -88,12 +120,12 @@ basis: source
 managed: true
 origin:
   by: agent:paseo-default
-  run: 20261204T114750Z-640b36
-  commit: 74a64bc739616faacc2c6cbc1d06761edd4a91ff
-  at: "2026-12-04T12:02:54Z"
+  run: 20261223T050821Z-ab472a
+  commit: 0de7839b6b4d882402f51b0d8d205e513d95de43
+  at: "2026-12-23T05:11:57Z"
 scope_state:
-  files: 14
-  hash: 4c79995031ce6f69
+  files: 15
+  hash: 8ec21b87f3d0c682
 ---
 
 ## Responsibility
@@ -135,51 +167,66 @@ section heading line counts double; section score is total/√(line count+1).
 
 ## Engine: lazy index and budget discipline
 
-`Engine` caches loaded entries via `loadOnce` and the index via `idxOnce`;
-`searchIndex()` builds the BM25F index on first use only — "of the commands that load entries,
-only search ranks them, so read, sources and status skip the cost"
-(`internal/engine/engine.go:24-48`, `internal/engine/engine.go:100-145`). `Reset` (called after
-publishing) clears both so the next call sees current files
-(`internal/engine/engine.go:100-145`).
+`OpenProject` opens the canonical store at `p.StoreDir()` (`internal/engine/engine.go:70-88`).
+`Engine` caches loaded entries via `loadOnce` and the index via `idxOnce`; `searchIndex()` builds
+the BM25F index on first use only — "of the commands that load entries, only search ranks them, so
+read, sources and status skip the cost" (`internal/engine/engine.go:24-57`,
+`internal/engine/engine.go:173-187`). During `load()`, when `!e.DisablePreviewOverlay && e.P.Git != nil`,
+entries from `project.PreviewDir(e.P.StateDir(), e.P.EffectiveBranch(context.Background()))` are
+composed over canonical entries with `Item.Preview = true`, replacing any matching ID (or
+appending) and re-sorting `items` by ID; callers that need only the canonical store (noted in the
+field comment as sync/push operations) set `DisablePreviewOverlay`
+(`internal/engine/engine.go:24-57`, `internal/engine/engine.go:135-168`). `Reset` (called after
+publishing) clears both `loadOnce` and `idxOnce` so the next call sees current files
+(`internal/engine/engine.go:99-106`). Each loaded `Item` also caches `fresh` and `freshSources`
+separately: `Freshness` runs `checker.Check` (including scope drift) and populates both, while
+`FreshnessSources` runs `checker.CheckSources` without scanning the repository inventory for scope
+drift (`internal/engine/engine.go:212-234`); `ref` (which also propagates `Item.Preview` onto
+`EntryRef.Preview`) and `counts` use `FreshnessSources` (`internal/engine/retrieve.go:19-46`,
+`internal/engine/retrieve.go:79-99`). `Info` populates `ProjectInfo.Branch` via
+`e.P.EffectiveBranch(ctx)` (`internal/engine/retrieve.go:59-68`).
 
 Default budgets, in estimated tokens: Overview 1500, Search 2000 (limit 8 hits), Read 4000,
-Sources 3000 (`internal/engine/retrieve.go:19-45`). `EstimateTokens` approximates model token
+Sources 3000 (`internal/engine/retrieve.go:19-46`). `EstimateTokens` approximates model token
 count: one per CJK character, one per four bytes otherwise, "used only for output budgets"
 (`internal/index/tokenize.go:152-210`).
 
 - **Overview** (`*Engine).Overview`): the L1 catalog — overview/architecture entries with
-  summaries plus every other entry as id+title grouped by kind, until the budget is spent;
-  omitted entries are counted, not listed (`internal/engine/retrieve.go:118-165`).
+  summaries plus every other entry as id and title grouped by kind, until the budget is spent;
+  omitted entries are counted, not listed (`internal/engine/retrieve.go:119-166`).
 - **Search**: with a query, ranks via the index; with a `Path`, keeps entries citing or scoping
   that file/dir, scored by `coverage` (3 exact source cite, 2 scope covers it, 1 cites something
-  under it; globs compared via their static prefix) — `internal/engine/retrieve.go:196-289` and
-  `internal/engine/retrieve.go:296-344`. Hits are cost-ranked: each `SearchHit.Cost()` (id/title/summary
+  under it; globs compared via their static prefix) — `internal/engine/retrieve.go:197-290` and
+  `internal/engine/retrieve.go:297-329`. Hits are cost-ranked: each `SearchHit.Cost()` (id/title/summary
   +16, each section +8, each stale source +4) accumulates against `Budget`; output is cut at the
   budget, but the first hit is always kept (with snippets dropped) and `Truncated` set
-  (`internal/engine/retrieve.go:196-289`).
+  (`internal/engine/retrieve.go:197-290`).
 - **Read**: returns whole sections in order; when a section fits no more, `fit` returns with
   `Next` naming the anchor of the first section left out; if even the first section overruns,
   `cutToBudget` cuts it at a line boundary and marks `Truncated`
-  (`internal/engine/retrieve.go:393-494`). Overlapping sections contribute only their owned
-  lines, mirroring `ownText`.
+  (`internal/engine/retrieve.go:401-452`, `internal/engine/retrieve.go:454-504`). Overlapping
+  sections contribute only their owned lines, mirroring `ownText`. `ReadResult` includes per-source
+  statuses (`Sources`) alongside `StaleSources` and `Drift`, and `ReadOptions.NoDrift` skips
+  scanning the full repository inventory for scope drift by using `FreshnessSources` instead of
+  `Freshness` (`internal/engine/retrieve.go:339-366`, `internal/engine/retrieve.go:401-452`).
 - **Sources**: lists each evidence source's state; `Show` adds a numbered excerpt at the
   source's *current* line positions (whole-file sources: first 40 lines), `Diff` adds the git
   diff for changed files — computed once per file and attached to its first changed source
-  (`internal/engine/retrieve.go:529-596`).
+  (`internal/engine/retrieve.go:539-606`).
 
 ## Diff safety
 
 `sourceDiff` treats the entry's paths as untrusted: the diff is only produced when the path names
 a policy-allowed **regular file** on both sides — "a directory, or a path that was a directory at
 the commit, would pull every file below it, excluded ones included, into the diff"
-(`internal/engine/retrieve.go:598-637`). The git diff is capped at 12000 characters and requires
+(`internal/engine/retrieve.go:608-647`). The git diff is capped at 12000 characters and requires
 the entry's `Origin.Commit` to exist.
 
 ## Data flow
 
 ```mermaid
 flowchart LR
-  A[Store files] --> B[Engine.load]
+  A["Store + preview overlay"] --> B[Engine.load]
   B --> C[searchIndex lazy]
   C --> D[index.Build BM25F]
   D --> E[Overview L1 catalog]
@@ -194,6 +241,6 @@ flowchart LR
 - The index is rebuilt every invocation; do not hold `*index.Index` across `Engine.Reset`
   (a new `idxOnce` is installed).
 - `Read` with a section anchor splits the requested section *and its subsections* so the budget
-  can stop between them (`internal/engine/retrieve.go:393-494`).
+  can stop between them (`internal/engine/retrieve.go:401-452`).
 - A search with an empty query and no path is a client error, not an empty result
-  (`internal/engine/retrieve.go:196-289`).
+  (`internal/engine/retrieve.go:197-290`).

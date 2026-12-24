@@ -61,25 +61,33 @@ sources:
     hash: 55a483d73bb5ebde
     anchor: 29833fb18be397a5
   - path: internal/generate/run.go
-    lines: 650-675
-    hash: a8ab681ac1207485
-    anchor: a038c045fc1bcc23
+    lines: 776-785
+    hash: 7952ba17a366a72f
+    anchor: 6abaedc8d601fdbc
   - path: internal/generate/run.go
-    lines: "661"
-    hash: a8ab681ac1207485
+    lines: 873-899
+    hash: 7952ba17a366a72f
+    anchor: ea504709aa3bfddf
+  - path: internal/generate/run.go
+    lines: "884"
+    hash: 7952ba17a366a72f
     anchor: 1e4a860639901593
   - path: internal/generate/executor.go
-    lines: 823-854
-    hash: 659a4fdf8fdfbb37
+    lines: 891-922
+    hash: 78cfa0488731a5a7
     anchor: 11cc5cd1306bbb77
   - path: internal/generate/scheduler.go
     lines: 194-235
     hash: 2df3b04ddeb13fe8
     anchor: beb5ee38eaebf71b
   - path: internal/generate/agent_output.go
-    lines: 312-480
-    hash: b629bdfe98c4685d
-    anchor: b908ca65fafc1233
+    lines: 316-320
+    hash: 310bdd62a5f338d5
+    anchor: e6ef7ef3e5c3885b
+  - path: internal/generate/agent_output.go
+    lines: 428-489
+    hash: 310bdd62a5f338d5
+    anchor: afe1ea25ab0f42e7
   - path: docs/RUNTIME_OBSERVABILITY.md
     lines: 11-17
     hash: 55a483d73bb5ebde
@@ -121,17 +129,33 @@ sources:
     hash: 835329b9ad711ef3
     anchor: f41f5b12b30619b9
   - path: internal/observe/progress.go
-    lines: 14-80
-    hash: e61817b8186afc9b
+    lines: 16-82
+    hash: f385bd7480d46d04
     anchor: 0ec8fd6aed4ee05e
   - path: internal/observe/progress.go
-    lines: 111-158
-    hash: e61817b8186afc9b
+    lines: 140-187
+    hash: f385bd7480d46d04
     anchor: 2523c356976077d0
   - path: internal/observe/progress.go
-    lines: 82-109
-    hash: e61817b8186afc9b
-    anchor: bb024b78f092714e
+    lines: 189-229
+    hash: f385bd7480d46d04
+    anchor: 991735b0f00d81a4
+  - path: internal/observe/progress.go
+    lines: 84-112
+    hash: f385bd7480d46d04
+    anchor: 23b20cddeace5454
+  - path: internal/observe/progress.go
+    lines: 114-138
+    hash: f385bd7480d46d04
+    anchor: 7e736a918d28de31
+  - path: internal/observe/progress.go
+    lines: 231-262
+    hash: f385bd7480d46d04
+    anchor: 8948bfd3f3fa2439
+  - path: internal/observe/progress.go
+    lines: 307-339
+    hash: f385bd7480d46d04
+    anchor: 8b150912baf83f5e
   - path: internal/observe/monitor.go
     lines: 14-74
     hash: d10bd06af60d7c92
@@ -195,12 +219,12 @@ basis: source
 managed: true
 origin:
   by: agent:paseo-default
-  run: 20261204T114750Z-640b36
-  commit: 74a64bc739616faacc2c6cbc1d06761edd4a91ff
-  at: "2026-12-04T12:01:44Z"
+  run: 20261223T055322Z-7d8408
+  commit: 6193b2031c113d73bcbc025e77e4a963355ca24c
+  at: "2026-12-23T05:58:07Z"
 scope_state:
-  files: 12
-  hash: 8f231148592bd511
+  files: 13
+  hash: f232191a68459167
 ---
 
 ## Responsibility
@@ -213,7 +237,7 @@ All events carry `SchemaVersion = 1`, a strictly monotonic `sequence` assigned a
 
 `Bus.Emit` stamps defaults, assigns the sequence number, sanitizes via `SanitizeEvent`, and enqueues to per-subscriber bounded queues of 4096 drained on dedicated goroutines in strict sequence order (`internal/observe/bus.go:35-59`, `internal/observe/bus.go:130-150`). A full queue retains the queued prefix, then the drain goroutine delivers one `log.gap` event carrying `dropped_events`, and always delivers the preserved terminal run event (`internal/observe/bus.go:100-128`); a stalled observer therefore cannot hold up execution. `Bus.Record` hands the durable `EventWriter` to the bus and returns an `EvidenceReceipt` channel that no other subscriber can delay (`internal/observe/bus.go:90-98`). The receipt is deliberately separate from the execution result: a gap, truncation, or drain timeout is not evidence that publication failed, and vice versa (`docs/RUNTIME_OBSERVABILITY.md:19-23`).
 
-Which layers emit which events: the executor in `internal/generate/run.go` emits `run.started` and the terminal run event (`internal/generate/run.go:650-675` region; terminal at `internal/generate/run.go:661`), and agent dispatch in `internal/generate/executor.go:823-854` emits `agent.invocation.started` and `budget.exhausted`. The scheduler in `internal/generate/scheduler.go:194-235` emits `task.queued`, `worker.started`/`idle`/`stopped`, and `task.skipped` on stop or budget exhaustion. The external-agent stream parser in `internal/generate/agent_output.go` emits `session.*`, `agent.turn.*`, `agent.usage.observed`, and `tool.completed` (sites at `internal/generate/agent_output.go:312-480`). Request and tool HTTP metering events come from the `internal/llm` metering layer; see `docs/RUNTIME_OBSERVABILITY.md:11-17` for the full taxonomy.
+Which layers emit which events: the executor in `internal/generate/run.go` emits `run.started` (`internal/generate/run.go:776-785`) and the terminal run event (`internal/generate/run.go:873-899`; terminal at `internal/generate/run.go:884`), and agent dispatch in `internal/generate/executor.go:891-922` emits `agent.invocation.started` and `budget.exhausted`. The scheduler in `internal/generate/scheduler.go:194-235` emits `task.queued`, `worker.started`/`idle`/`stopped`, and `task.skipped` on stop or budget exhaustion. The external-agent stream parser in `internal/generate/agent_output.go` emits `session.*`, `agent.turn.*`, `agent.usage.observed`, and `tool.completed` (`internal/generate/agent_output.go:316-320`, `internal/generate/agent_output.go:428-489`). Request and tool HTTP metering events come from the `internal/llm` metering layer; see `docs/RUNTIME_OBSERVABILITY.md:11-17` for the full taxonomy.
 
 ## Redaction pipeline
 
@@ -227,7 +251,7 @@ Recovery reads pin-then-validate: `Store.OpenEvents` re-`Lstat`s, refuses non-re
 
 ## Progress reporting and the live monitor
 
-`ProgressSnapshot` with per-task `ProgressTask` is what callers watch: it carries stage (`idle` through `failed`), counts, percent, token totals, and the active/PID/finished state (`internal/observe/progress.go:14-80`). `Recompute` derives aggregates from task statuses and `Store.WriteProgress` persists it atomically as `progress.json` in the worktree state directory outside the repo tree (`internal/observe/progress.go:111-158`). `CatalogPlan` persists the hierarchical catalog so pause/resume and single-entry generation reuse the same tree without re-discovery (`internal/observe/progress.go:82-109`).
+`ProgressSnapshot` with per-task `ProgressTask` is what callers watch: it carries stage (`idle` through `failed`), counts, percent, token totals, and the active/PID/finished state (`internal/observe/progress.go:16-82`). `Recompute` derives aggregates from task statuses and `Store.WriteProgress` persists it atomically as `progress.json` in the worktree state directory outside the repo tree (`internal/observe/progress.go:140-187`). `Store.ReadProgress` reads it without locks and, when `Active` is set with no matching `ActiveID`, clears `Active`, transitions in-flight stages (`initializing`, `catalog_planning`, `generating`) to `paused`, and resets `running` tasks to `pending` (`internal/observe/progress.go:189-229`). `CatalogPlan` (including `CatalogVersion` and `CatalogNode` entries) persists the hierarchical catalog so pause/resume and single-entry generation reuse the same tree without re-discovery (`internal/observe/progress.go:84-112`); `CatalogDrift` and `CatalogDrift.HasChanges` summarize uncovered modules and obsolete nodes against the current source tree (`internal/observe/progress.go:114-138`). `Store.WriteCatalog` persists `catalog.json` in the state directory (auto-incrementing `CatalogVersion` when unset) and mirrors it to `<portableDir>/catalog.json` when configured (`internal/observe/progress.go:231-262`), while `Store.ReadCatalog` consults the portable copy and hydrates the local cache when `portableAuth` is true, local is absent, or the portable copy is newer (`internal/observe/progress.go:307-339`).
 
 `Monitor` implements `Sink` and renders four `--output` modes: `auto` (default) detects a TTY via `IsTTY` — character device plus no `CI`/`NO_COLOR`/`TERM=dumb` — and renders an in-place dashboard refreshed every 150 ms, degrading to `plain` in pipes/CI with zero ANSI; `plain` is deterministic line-by-line stderr plus a stdout summary; `json` stays silent until the final report; `jsonl` streams redacted events in real time (`internal/observe/monitor.go:14-74`, `internal/observe/monitor.go:124-165`; documented at `docs/RUNTIME_OBSERVABILITY.md:75-85`). Counters use signed deltas so resumed or replayed sequences stay consistent (`addUsage` at `internal/observe/monitor.go:363-382`). Plain-mode lines are limited to run start, task results, epoch resets, budget exhaustion, and observation-incomplete warnings (`internal/observe/monitor.go:394-413`). `FormatDashboard` returns the current frame as plain text for the ANSI wrapper (`internal/observe/monitor.go:417-421`).
 

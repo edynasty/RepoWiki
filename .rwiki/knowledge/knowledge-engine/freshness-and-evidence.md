@@ -46,47 +46,51 @@ sources:
     anchor: aada33d3f311696d
   - path: internal/evidence/freshness.go
     lines: 82-90
-    hash: 02a7b73c9fc28514
+    hash: 10bc75a2115ff912
     anchor: f1a642beca876b01
   - path: internal/evidence/freshness.go
     lines: 80-81
-    hash: 02a7b73c9fc28514
+    hash: 10bc75a2115ff912
     anchor: ebd22e76ab110e87
   - path: internal/evidence/freshness.go
     lines: 99-122
-    hash: 02a7b73c9fc28514
+    hash: 10bc75a2115ff912
     anchor: b7c439cf8245c118
   - path: internal/evidence/freshness.go
-    lines: 139-164
-    hash: 02a7b73c9fc28514
-    anchor: 7622f9c2c1b762da
+    lines: 139-145
+    hash: 10bc75a2115ff912
+    anchor: 4d280d891e0588b5
   - path: internal/evidence/freshness.go
-    lines: 166-209
-    hash: 02a7b73c9fc28514
+    lines: 149-171
+    hash: 10bc75a2115ff912
+    anchor: 2fed8bfca220b921
+  - path: internal/evidence/freshness.go
+    lines: 173-216
+    hash: 10bc75a2115ff912
     anchor: bcc53afb3330b1eb
   - path: internal/evidence/freshness.go
-    lines: 191-206
-    hash: 02a7b73c9fc28514
+    lines: 198-213
+    hash: 10bc75a2115ff912
     anchor: 6fb27eec35bc7b7b
   - path: internal/evidence/freshness.go
-    lines: 169-179
-    hash: 02a7b73c9fc28514
+    lines: 176-186
+    hash: 10bc75a2115ff912
     anchor: aae76db049dc2a71
   - path: internal/evidence/freshness.go
-    lines: 182-184
-    hash: 02a7b73c9fc28514
+    lines: 189-191
+    hash: 10bc75a2115ff912
     anchor: 47b657f2c955b7a8
   - path: internal/evidence/freshness.go
     lines: 17-30
-    hash: 02a7b73c9fc28514
+    hash: 10bc75a2115ff912
     anchor: f209a01fb6f0bb3e
   - path: internal/evidence/freshness.go
-    lines: 157-159
-    hash: 02a7b73c9fc28514
+    lines: 167-169
+    hash: 10bc75a2115ff912
     anchor: 936d0de1756c44b4
   - path: internal/evidence/freshness.go
     lines: 68-78
-    hash: 02a7b73c9fc28514
+    hash: 10bc75a2115ff912
     anchor: a76852b63adc3bd4
   - path: internal/evidence/evidence_test.go
     lines: 144-182
@@ -101,48 +105,48 @@ sources:
     hash: 5a50e2afb7b413d1
     anchor: 62c227434363b3eb
   - path: internal/evidence/freshness.go
-    lines: 219-243
-    hash: 02a7b73c9fc28514
+    lines: 226-250
+    hash: 10bc75a2115ff912
     anchor: 6153947431f9266f
   - path: internal/evidence/freshness.go
-    lines: 245-254
-    hash: 02a7b73c9fc28514
+    lines: 252-261
+    hash: 10bc75a2115ff912
     anchor: 2fc656fde0c90c77
   - path: internal/evidence/freshness.go
     lines: 53-59
-    hash: 02a7b73c9fc28514
+    hash: 10bc75a2115ff912
     anchor: c03694df74a203e6
   - path: internal/evidence/freshness.go
-    lines: 256-310
-    hash: 02a7b73c9fc28514
+    lines: 263-317
+    hash: 10bc75a2115ff912
     anchor: bbf87a3f29227ba6
   - path: internal/evidence/freshness.go
-    lines: 404-467
-    hash: 02a7b73c9fc28514
+    lines: 411-474
+    hash: 10bc75a2115ff912
     anchor: e56f580a7859fd33
   - path: internal/evidence/freshness.go
-    lines: 290-308
-    hash: 02a7b73c9fc28514
+    lines: 297-315
+    hash: 10bc75a2115ff912
     anchor: 6d02fabd31c7b56b
   - path: internal/evidence/freshness.go
-    lines: 312-397
-    hash: 02a7b73c9fc28514
+    lines: 319-404
+    hash: 10bc75a2115ff912
     anchor: 41cac162413c687c
   - path: internal/evidence/freshness.go
-    lines: 312-325
-    hash: 02a7b73c9fc28514
+    lines: 319-332
+    hash: 10bc75a2115ff912
     anchor: 406ae00399137375
   - path: internal/evidence/freshness.go
-    lines: 469-511
-    hash: 02a7b73c9fc28514
+    lines: 476-518
+    hash: 10bc75a2115ff912
     anchor: e58cc0853a97ba14
   - path: internal/evidence/freshness.go
-    lines: 478-501
-    hash: 02a7b73c9fc28514
+    lines: 485-508
+    hash: 10bc75a2115ff912
     anchor: d833cd4eec7b4f17
   - path: internal/evidence/freshness.go
-    lines: 469-474
-    hash: 02a7b73c9fc28514
+    lines: 476-481
+    hash: 10bc75a2115ff912
     anchor: 0abcfc372ff4d223
   - path: internal/evidence/evidence_test.go
     lines: 105-122
@@ -153,9 +157,9 @@ sources:
     hash: 5a50e2afb7b413d1
     anchor: a9a57a36d03f1f5d
   - path: internal/evidence/freshness.go
-    lines: 290-301
-    hash: 02a7b73c9fc28514
-    anchor: 4b9dd14988fa0187
+    lines: 295-308
+    hash: 10bc75a2115ff912
+    anchor: ed649ffa82044091
 related:
   - knowledge-engine
   - storage-and-safety
@@ -163,9 +167,9 @@ basis: source
 managed: true
 origin:
   by: agent:paseo-default
-  run: 20261204T114750Z-640b36
-  commit: 74a64bc739616faacc2c6cbc1d06761edd4a91ff
-  at: "2026-12-04T12:03:35Z"
+  run: 20261216T063140Z-221a13
+  commit: 5326c2ee9439b46130245aad6eba65f59ce558e4
+  at: "2026-12-16T06:38:33Z"
 scope_state:
   files: 4
   hash: d1eacedfb37fb8a3
@@ -185,34 +189,34 @@ The `evidence` package computes and checks the source versions that knowledge en
 
 `Checker` (`internal/evidence/freshness.go:82-90`) holds an `fsx.Root`, an optional `Inventory` function for scope checks, and caches file reads for its lifetime — one per command (`internal/evidence/freshness.go:80-81`). `file` reads via `Root.ReadFile`, records the whole-file SHA via `fsx.HashBytes`, and only keeps normalised text for files under `maxLineBytes` (8 MiB) that pass `fsx.IsText` (`internal/evidence/freshness.go:99-122`).
 
-`Checker.Check` (`internal/evidence/freshness.go:139-164`) walks the entry's sources, classifying each through `checkSource` (`internal/evidence/freshness.go:166-209`):
+`Checker.Check` (`internal/evidence/freshness.go:139-145`) delegates source checks to `Checker.CheckSources` (`internal/evidence/freshness.go:149-171`) and adds scope drift via `drift` when available; callers that want to skip scanning the full repository inventory for scope drift can call `CheckSources` directly. `CheckSources` walks the entry's sources (recording `SourceExternal` when `Path` is empty), classifying each file source through `checkSource` (`internal/evidence/freshness.go:173-216`):
 
 - **ok** — recorded hash equals current hash;
 - **in_place** — hash differs but the recorded anchor still matches the recorded lines (the file changed elsewhere);
-- **moved** — anchor differs at the recorded lines but `locate` finds the same block of the same length elsewhere; `Current` carries the new lines (`internal/evidence/freshness.go:191-206`);
+- **moved** — anchor differs at the recorded lines but `locate` finds the same block of the same length elsewhere; `Current` carries the new lines (`internal/evidence/freshness.go:198-213`);
 - **changed / missing** — unrelocatable content change, or the file is gone/unreadable;
-- **excluded** — the file now fails with `fsx.ErrExcluded`/`fsx.ErrOutside` (ignore or security policy), so a newly ignored citation is *stale*, not unknown (`internal/evidence/freshness.go:169-179`);
-- **unhashed** — no recorded hash to compare, which counts as "unknown" for the overall state (`internal/evidence/freshness.go:182-184`).
+- **excluded** — the file now fails with `fsx.ErrExcluded`/`fsx.ErrOutside` (ignore or security policy), so a newly ignored citation is *stale*, not unknown (`internal/evidence/freshness.go:176-186`);
+- **unhashed** — no recorded hash to compare, which counts as "unknown" for the overall state (`internal/evidence/freshness.go:189-191`).
 
-Overall `Freshness.State` is `Fresh`, `Stale`, or `Unknown` (`internal/evidence/freshness.go:17-30`): `moved` and `in_place` keep the entry `Fresh`; `changed`/`missing`/`excluded` force `Stale`; and if no file source was actually checkable (no sources, or some unhashed), the state degrades to `Unknown` (`internal/evidence/freshness.go:157-159`). `Freshness.StaleSources` lists the refs in changed/missing/excluded state — exactly the rule that ties ignore-rule changes to staleness: when an ignore rule newly excludes a cited file, `SourceExcluded` makes the entry `Stale` and `StaleSources` returns that ref (`internal/evidence/freshness.go:68-78`; covered by the excluded-with-hash and unhashed cases in `internal/evidence/evidence_test.go:144-182`).
+Overall `Freshness.State` is `Fresh`, `Stale`, or `Unknown` (`internal/evidence/freshness.go:17-30`): `moved` and `in_place` keep the entry `Fresh`; `changed`/`missing`/`excluded` force `Stale`; and if no file source was actually checkable (no sources, or some unhashed), the state degrades to `Unknown` (`internal/evidence/freshness.go:167-169`). `Freshness.StaleSources` lists the refs in changed/missing/excluded state — exactly the rule that ties ignore-rule changes to staleness: when an ignore rule newly excludes a cited file, `SourceExcluded` makes the entry `Stale` and `StaleSources` returns that ref (`internal/evidence/freshness.go:68-78`; covered by the excluded-with-hash and unhashed cases in `internal/evidence/evidence_test.go:144-182`).
 
 The test ladder `TestFreshnessStates` (`internal/evidence/evidence_test.go:58-103`) verifies the whole transition chain in an uncommitted tree: append a line → `in_place`, prepend lines → `moved`, change a cited line → `changed`/`Stale`, delete the file → `missing`, and finally that `StaleSources` returns exactly one ref for the missing source, formatted as its path with the recorded line range (`internal/evidence/evidence_test.go:99-102`).
 
 ## Scope drift without staleness
 
-`ScopeState` snapshots the files matching the entry's scope globs as a count plus a truncated SHA-256 over the sorted member list (`ScopeMembers`, `internal/evidence/freshness.go:219-243`). `drift` compares the recorded snapshot with the current one; when the set changed it fills `Freshness.Drift` with `FilesBefore`/`FilesNow` (`internal/evidence/freshness.go:245-254`). `Drift` deliberately does **not** mark the entry stale — cited evidence decides staleness; drift only signals the entry may no longer cover its area (`internal/evidence/freshness.go:53-59`).
+`ScopeState` snapshots the files matching the entry's scope globs as a count plus a truncated SHA-256 over the sorted member list (`ScopeMembers`, `internal/evidence/freshness.go:226-250`). `drift` compares the recorded snapshot with the current one; when the set changed it fills `Freshness.Drift` with `FilesBefore`/`FilesNow` (`internal/evidence/freshness.go:252-261`). `Drift` deliberately does **not** mark the entry stale — cited evidence decides staleness; drift only signals the entry may no longer cover its area (`internal/evidence/freshness.go:53-59`).
 
 ## Stamp: pinning at submit time
 
-`Checker.Stamp` (`internal/evidence/freshness.go:256-310`) first calls `mergeCitations` to fold resolvable body citations into `e.Sources` (deduped by path+lines; explicit citations that don't resolve are errors, bare spans that don't resolve are prose; a bare mention of a file that also has a ranged citation is skipped, `internal/evidence/freshness.go:404-467`). It then writes `Hash` for every path source and an `Anchor` for ranged text sources, reporting `knowledge.Issue`s for excluded files, missing files, non-text files cited with lines, and out-of-range lines — leaving those sources unpinned rather than guessing. Finally it records `e.ScopeState` and warns when a scope matches no files (`internal/evidence/freshness.go:290-308`).
+`Checker.Stamp` (`internal/evidence/freshness.go:263-317`) first calls `mergeCitations` to fold resolvable body citations into `e.Sources` (deduped by path+lines; explicit citations that don't resolve are errors, bare spans that don't resolve are prose; a bare mention of a file that also has a ranged citation is skipped, `internal/evidence/freshness.go:411-474`). It then writes `Hash` for every path source and an `Anchor` for ranged text sources, reporting `knowledge.Issue`s for excluded files, missing files, non-text files cited with lines, and out-of-range lines — leaving those sources unpinned rather than guessing. Finally it records `e.ScopeState` and warns when a scope matches no files (`internal/evidence/freshness.go:297-315`).
 
 ## Resolve: integrity-only verify
 
-`Checker.Resolve` (`internal/evidence/freshness.go:312-397`) validates without rewriting, for the verify path. It reports only integrity problems: a source now excluded by policy; a never-resolved source (no recorded hash) whose line range can't be used; and a body citation that resolves to a file but was never recorded (warning, "resubmit the entry to track it"). Evidence that resolved once (has a hash) and later changed, moved, or disappeared is *staleness*, not an error — `Check` reports it and `--strict` decides whether that fails (`internal/evidence/freshness.go:312-325`).
+`Checker.Resolve` (`internal/evidence/freshness.go:319-404`) validates without rewriting, for the verify path. It reports only integrity problems: a source now excluded by policy; a never-resolved source (no recorded hash) whose line range can't be used; and a body citation that resolves to a file but was never recorded (warning, "resubmit the entry to track it"). Evidence that resolved once (has a hash) and later changed, moved, or disappeared is *staleness*, not an error — `Check` reports it and `--strict` decides whether that fails (`internal/evidence/freshness.go:319-332`).
 
 ## Editable: the form that flows back through submit
 
-`Editable` (`internal/evidence/freshness.go:469-511`) returns the entry as its author writes it: it clears `Origin` and `ScopeState`, strips `Hash`/`Anchor` from every source, and drops header sources that merely repeat a body citation (ranged sources, explicit links, and unambiguous bare spans are the "cited" set, `internal/evidence/freshness.go:478-501`). Since `Stamp` folds body citations back in, editing the body is editing the evidence: a citation removed or re-ranged in the body cannot survive as a stale header source (`internal/evidence/freshness.go:469-474`).
+`Editable` (`internal/evidence/freshness.go:476-518`) returns the entry as its author writes it: it clears `Origin` and `ScopeState`, strips `Hash`/`Anchor` from every source, and drops header sources that merely repeat a body citation (ranged sources, explicit links, and unambiguous bare spans are the "cited" set, `internal/evidence/freshness.go:485-508`). Since `Stamp` folds body citations back in, editing the body is editing the evidence: a citation removed or re-ranged in the body cannot survive as a stale header source (`internal/evidence/freshness.go:476-481`).
 
 ## Data flow
 
@@ -220,8 +224,8 @@ The test ladder `TestFreshnessStates` (`internal/evidence/evidence_test.go:58-10
 flowchart LR
   A[knowledge.Entry] -->|Stamp: mergeCitations| B[Checker file cache: fsx.HashBytes + anchor.go]
   B --> C[Sources with Hash/Anchor + ScopeState]
-  C -->|Check| D{ok / in_place / moved / changed / missing / excluded / unhashed}
-  D --> E[Freshness: State + StaleSources + Drift]
+  C -->|CheckSources| D{ok / in_place / moved / changed / missing / excluded / unhashed}
+  D -->|Check adds drift| E[Freshness: State + StaleSources + Drift]
   A -->|Resolve| F[issues: policy + unresolved only]
   E -->|Editable| G[author form, resubmit -> Stamp]
 ```
@@ -230,5 +234,5 @@ flowchart LR
 
 - Whitespace-only changes are *in_place*, not changes, because of `normLine`; a test locks this in (`internal/evidence/evidence_test.go:105-122`).
 - A source recorded by an older version without an anchor cannot be relocated after a change, so it counts as `changed`/`Stale` (`internal/evidence/evidence_test.go:184-204`).
-- Files over `maxLineBytes` or binary files are still hashed but have no text: ranged citations on them fail to anchor and are reported, not silently accepted (`internal/evidence/freshness.go:99-122`, `internal/evidence/freshness.go:290-301`).
+- Files over `maxLineBytes` or binary files are still hashed but have no text: ranged citations on them fail to anchor and are reported, not silently accepted (`internal/evidence/freshness.go:99-122`, `internal/evidence/freshness.go:295-308`).
 - The Checker's cache is per-instance; reusing one across commands or mutating the tree mid-run gives stale reads (`internal/evidence/freshness.go:80-81`).

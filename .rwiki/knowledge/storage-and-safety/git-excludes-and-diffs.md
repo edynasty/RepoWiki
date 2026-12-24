@@ -16,42 +16,6 @@ scope:
   - /internal/gitx/
 sources:
   - path: internal/gitx/gitx.go
-    lines: 20-50
-    hash: da8cfa617f7e98fc
-    anchor: 8817f424d94b201a
-  - path: internal/gitx/gitx.go
-    lines: 52-105
-    hash: da8cfa617f7e98fc
-    anchor: 21093c09df1da76d
-  - path: internal/gitx/gitx.go
-    lines: 114-151
-    hash: da8cfa617f7e98fc
-    anchor: 83c769d803b3146d
-  - path: internal/gitx/gitx.go
-    lines: 153-207
-    hash: da8cfa617f7e98fc
-    anchor: f9b088fd9e64e21d
-  - path: internal/gitx/gitx.go
-    lines: 245-318
-    hash: da8cfa617f7e98fc
-    anchor: "6637012287462048"
-  - path: internal/gitx/gitx.go
-    lines: 327-368
-    hash: da8cfa617f7e98fc
-    anchor: 4082ad0e9a20e375
-  - path: internal/gitx/gitx.go
-    lines: 370-434
-    hash: da8cfa617f7e98fc
-    anchor: aecfb3edcaa582cf
-  - path: internal/gitx/gitx.go
-    lines: 436-494
-    hash: da8cfa617f7e98fc
-    anchor: 321aea5983896f42
-  - path: internal/gitx/gitx.go
-    lines: 496-516
-    hash: da8cfa617f7e98fc
-    anchor: 51ca1941dec37701
-  - path: internal/gitx/gitx.go
     lines: 72-105
     hash: da8cfa617f7e98fc
     anchor: 151f8f191896c8e9
@@ -87,6 +51,14 @@ sources:
     lines: 481-494
     hash: da8cfa617f7e98fc
     anchor: fff0cde55c45de8f
+  - path: internal/gitx/worktree.go
+    lines: 11-40
+    hash: 7da8c118b8f107fe
+    anchor: 8a67addfb6bb1956
+  - path: internal/gitx/worktree.go
+    lines: 42-79
+    hash: 7da8c118b8f107fe
+    anchor: d30a9072ccb1b740
   - path: internal/gitx/gitx.go
     lines: 510-516
     hash: da8cfa617f7e98fc
@@ -112,6 +84,10 @@ sources:
     hash: da8cfa617f7e98fc
     anchor: 4af94147e27c4772
   - path: internal/gitx/gitx.go
+    lines: 114-151
+    hash: da8cfa617f7e98fc
+    anchor: 83c769d803b3146d
+  - path: internal/gitx/gitx.go
     lines: 45-50
     hash: da8cfa617f7e98fc
     anchor: a8ab4beb9316a97a
@@ -136,41 +112,65 @@ sources:
     hash: da8cfa617f7e98fc
     anchor: b81f8f0b675351ed
   - path: internal/project/project.go
-    lines: 99-100
-    hash: 3951a0e2346feef1
+    lines: 169-170
+    hash: 473a5bb93a2ae273
     anchor: 474ed1a2fffbe1f9
   - path: internal/fsx/ignore.go
-    lines: 192-196
-    hash: 8350b835e97a07b7
-    anchor: beea67774aa3e4b8
+    lines: 208-222
+    hash: 56c9e6e39ad1ba08
+    anchor: d9f50355f3b7de82
   - path: internal/project/project.go
-    lines: 106-119
-    hash: 3951a0e2346feef1
-    anchor: 1788d9fd606e01eb
+    lines: 176-196
+    hash: 473a5bb93a2ae273
+    anchor: 3e2a2bee9a3e4018
   - path: internal/engine/status.go
     lines: 46-52
     hash: ba70ba130ed1d113
     anchor: 8aae55d1432552c1
   - path: internal/engine/retrieve.go
-    lines: 604-632
-    hash: 47384876380bc8c1
-    anchor: 99210b9788b20fd3
+    lines: 613-647
+    hash: 1f6fc87a7492c170
+    anchor: 0db032ae8aeaf53a
   - path: internal/generate/run.go
-    lines: "1424"
-    hash: a8ab681ac1207485
-    anchor: 96e568f0b4ea077e
+    lines: 1677-1703
+    hash: 7952ba17a366a72f
+    anchor: 9397bfb3c0091303
   - path: internal/cli/commands_hooks.go
-    lines: 196-313
-    hash: 0e4709ca32af27c2
-    anchor: de9104a849c3723d
+    lines: 263-345
+    hash: 2980891cf37bc931
+    anchor: 812ac3138001f378
+  - path: internal/cli/commands_hooks.go
+    lines: 411-439
+    hash: 2980891cf37bc931
+    anchor: 18ad4442003f3f5c
   - path: internal/hooks/hooks.go
-    lines: 124-196
-    hash: c0e79ca8b714eac3
-    anchor: 128f8c461b36fc85
+    lines: 132-198
+    hash: b9f0812105b4041f
+    anchor: 5482e6ce6e9c3bd6
+  - path: internal/hooks/hooks.go
+    lines: 217-236
+    hash: b9f0812105b4041f
+    anchor: 80f9cde934bfaa8a
+  - path: internal/cli/commands_hooks.go
+    lines: 526-545
+    hash: 2980891cf37bc931
+    anchor: 5a296f1185bffcb5
+  - path: internal/cli/commands_hooks.go
+    lines: 670-694
+    hash: 2980891cf37bc931
+    anchor: ce9e04c8ca569610
+  - path: internal/cli/commands_hooks.go
+    lines: 768-828
+    hash: 2980891cf37bc931
+    anchor: f6c811edb1506165
   - path: internal/gitx/gitx_test.go
     hash: 1c8698cc8d7dd16d
   - path: internal/gitx/hooks_path_test.go
     hash: 4f84a9dffbc6faec
+  - path: internal/gitx/worktree_test.go
+    lines: 13-90
+    hash: 8757e4444af22575
+    anchor: 0d9efb243ef268ff
 related:
   - modules/fsx
   - modules/engine
@@ -180,12 +180,12 @@ basis: source
 managed: true
 origin:
   by: agent:paseo-default
-  run: 20261204T114750Z-640b36
-  commit: 74a64bc739616faacc2c6cbc1d06761edd4a91ff
-  at: "2026-12-04T12:05:15Z"
+  run: 20261223T055322Z-7d8408
+  commit: 6193b2031c113d73bcbc025e77e4a963355ca24c
+  at: "2026-12-23T06:00:09Z"
 scope_state:
-  files: 5
-  hash: cfdbd0224bc147d1
+  files: 9
+  hash: fdb9eedc17bd28f6
 ---
 
 ## Responsibility
@@ -229,6 +229,16 @@ worktree, root commit), and produces `Change` lists plus unified diffs.
   --untracked-files=all --no-renames` (`internal/gitx/gitx.go:436-444`).
   `Diff` = `diff --no-color --no-ext-diff -U3 commit -- paths...`, truncated
   to `maxBytes` with a `[diff truncated]` marker (`internal/gitx/gitx.go:481-494`).
+- **Detached worktrees.** `AddDetachedWorktree` creates a temporary empty hooks
+  directory and runs `git -c core.hooksPath=<dir> worktree add --detach
+  --quiet <dir> <commit>` so `post-checkout` hooks never fire for an internal
+  snapshot, resolves the new `Repo` via `Find` (evaluating symlinks on `Top`),
+  and removes the checkout if `Find` fails
+  (`internal/gitx/worktree.go:11-40`). `RemoveWorktree` runs `worktree remove
+  --force` under a 30-second `context.WithoutCancel` timeout and falls back to
+  `os.RemoveAll` plus `worktree prune`; `PruneDetachedWorktrees` cleans up
+  leftover `<baseDir>/*/tree` (or slot) directories and prunes git metadata
+  under a 15-second non-canceled timeout (`internal/gitx/worktree.go:42-79`).
 
 ## Output shapes and parsing
 
@@ -278,21 +288,38 @@ unresolved so a hook-file fingerprint can refuse a symlink
 ## Callers
 
 - **project** assembles the ignore engine: `TrackedFiles` fills
-  `fsx.Options.TrackedFiles` (`internal/project/project.go:99-100`;
-  `internal/fsx/ignore.go:192-196`), and `GlobalExcludesFile` feeds the
-  global-exclude config (`internal/project/project.go:106-119`).
+  `fsx.IgnoreOptions.TrackedFiles` (`internal/project/project.go:169-170`;
+  `internal/fsx/ignore.go:208-222`), and `GlobalExcludesFile` feeds the
+  global-exclude config (`internal/project/project.go:176-196`).
 - **engine** uses `Git.Status` for uncommitted-change detection
   (`internal/engine/status.go:46-52`), and the retrieve path guards against
   an unknown origin commit with `CommitExists` before calling `Diff` with a
-  12000-byte cap (`internal/engine/retrieve.go:604-632`).
-- **generate** pulls `Status` for the incremental pass
-  (`internal/generate/run.go:1424`).
+  12000-byte cap (`internal/engine/retrieve.go:613-647`).
+- **generate** calls `Head` and `Status` in `WorkTreeFingerprint` to verify
+  read-only tasks do not modify the work tree
+  (`internal/generate/run.go:1677-1703`).
 - **hooks/cli** use `Find`, `StripLocation`, and `HooksDir` to install and
-  describe hooks safely (`internal/cli/commands_hooks.go:196-313`,
-  `internal/hooks/hooks.go:124-196`).
+  describe hooks safely (`internal/cli/commands_hooks.go:263-345`,
+  `internal/cli/commands_hooks.go:411-439`,
+  `internal/hooks/hooks.go:132-198`); `cmdHookEvent` also filters events by
+  the local branch allowlist (`hooks.ConfiguredBranches`/`hooks.MatchBranch`),
+  skips wiki-only `post-commit` commits via `CommitOnlyTouchesWiki`, and
+  records `SourceTreeHash`, while `Inspect`, `ConfiguredBranches`, and
+  `SetBranches` expose and maintain the local branch filter
+  (`internal/hooks/hooks.go:217-236`). Background auto-updates prune stale
+  worktrees with `PruneDetachedWorktrees`
+  (`internal/cli/commands_hooks.go:526-545`), skip when `manifest.json`
+  already tracks a descendant commit (unless `forceIDs` is non-empty) using
+  `CommitExists` and `IsAncestor` in `runAutoAttempt`
+  (`internal/cli/commands_hooks.go:670-694`), and pin detached worktrees to
+  the trigger commit in `openAutoEngineForCommit` via `CommitExists`,
+  `AddDetachedWorktree`, and `RemoveWorktree`
+  (`internal/cli/commands_hooks.go:768-828`).
 - Tests: `internal/gitx/gitx_test.go` (ListFiles/DiffNames/CommitChanges
-  behavior) and `internal/gitx/hooks_path_test.go` (HooksDir and
-  GlobalExcludesFile contracts).
+  behavior), `internal/gitx/hooks_path_test.go` (HooksDir and
+  GlobalExcludesFile contracts), and `internal/gitx/worktree_test.go:13-90`
+  (`TestDetachedWorktreeSkipsHooksAndCleansUp` for hook suppression and
+  worktree pruning).
 
 ```mermaid
 flowchart LR
@@ -301,10 +328,12 @@ flowchart LR
     Repo --> EX[GlobalExcludesFile / ListFiles / TrackedFiles]
     Repo --> DF[DiffNames / CommitChanges / Status / Diff]
     Repo --> HD[HooksDir / DefaultHooksDir]
+    Repo --> WT[AddDetachedWorktree / RemoveWorktree / PruneDetachedWorktrees]
   end
   EX --> FSX[internal/fsx ignore engine via internal/project]
-  DF --> ENG[internal/engine status + retrieve / internal/generate incremental]
+  DF --> ENG[internal/engine status + retrieve / internal/generate WorkTreeFingerprint]
   HD --> HK[internal/hooks installer / internal/cli commands_hooks]
+  WT --> HK
 ```
 
 ## Pitfalls

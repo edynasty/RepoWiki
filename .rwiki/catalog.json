@@ -1,0 +1,752 @@
+{
+  "schema_version": 1,
+  "language": "en",
+  "commit": "6193b20",
+  "max_depth": 3,
+  "built_depth": 2,
+  "complete": true,
+  "catalog_version": 10,
+  "updated": "2026-12-23T05:56:49.716169427Z",
+  "nodes": [
+    {
+      "id": "overview",
+      "level": 0,
+      "order": 1,
+      "title": "Project Overview and Quickstart",
+      "kind": "overview",
+      "read": [
+        "README.md",
+        "go.mod",
+        "cmd/rwiki/main.go",
+        ".goreleaser.yaml"
+      ],
+      "uses": [
+        "architecture",
+        "cli-interface",
+        "knowledge-engine",
+        "storage-and-policy",
+        "generation-and-runtime",
+        "git-sync-and-hooks",
+        "skills-workspace-export",
+        "testing-and-benchmarks"
+      ],
+      "brief": "Explain RepoWiki's purpose as a local-first, single-binary Go (`rwiki`) repository knowledge engine with no daemon, database server, or MCP dependency. Summarize the Go 1.25 module layout, minimal dependencies (`yaml/v3`, `doublestar/v4`, `x/sys`), build and release setup in `.goreleaser.yaml`, and the `cmd/rwiki/main.go` entry point delegating to `cli.Main`. Walk through installation, `rwiki init`, `rwiki plan`, the three execution modes (Interactive Skill, Agent CLI executor, Direct API executor), and the progressive retrieval loop (`overview`, `search`, `read`, `sources`)."
+    },
+    {
+      "id": "architecture",
+      "level": 0,
+      "order": 2,
+      "title": "System Architecture and Decisions",
+      "kind": "architecture",
+      "scope": [
+        "/docs/"
+      ],
+      "read": [
+        "docs/ARCHITECTURE.md",
+        "docs/SECURITY_MODEL.md",
+        "docs/CACHE_ARCHITECTURE.md",
+        "docs/adr/README.md"
+      ],
+      "brief": "Describe the daemonless layered architecture, strict downward package dependency graph, and core principles (local-first, agent-agnostic, model-agnostic, evidence-grounded, progressive disclosure, deterministic freshness). Cover the end-to-end data flows for retrieval, `engine.Submit` publication, and `generate.Run`, along with the trust boundaries distinguishing untrusted repository content from per-user execution config. Summarize the cache-aware prompt architecture and index the Architecture Decision Records (`docs/adr/README.md`, ADR-0001 through ADR-0010), referencing the audit and research documents under `docs/`."
+    },
+    {
+      "id": "cli-interface",
+      "level": 0,
+      "order": 3,
+      "title": "CLI Command Surface and Contracts",
+      "kind": "interface",
+      "scope": [
+        "/internal/cli/"
+      ],
+      "read": [
+        "internal/cli/cli.go",
+        "internal/cli/commands_core.go",
+        "internal/cli/commands_sync.go",
+        "internal/cli/help.go",
+        "docs/CLI.md"
+      ],
+      "brief": "Document the `rwiki` command dispatcher, global flags (`--json`, `-C`/`--dir`, `--version`, `--help`), flexible flag parsing rules, and stable exit-code contract (`ExitOK` through `ExitExecutor`) in `internal/cli/cli.go`. Detail the command groups covering core knowledge lifecycle (`init`, `status`, `overview`, `search`, `read`, `sources`, `plan`, `submit`, `delete`, `verify`), generation and monitoring (`generate`, `update`, `runs`, `progress`, `logs`, `config`, `explain-path`, `doctor`), and Git/ecosystem commands (`hooks`, `sync`, `git`, `merge-resolve`, `merge-driver`, `skills`, `workspace`, `export`). Cover JSON error formatting, hidden commands (`merge-driver`, `hook`), and embedded topic help via `internal/cli/help.go`.",
+      "expandable": true
+    },
+    {
+      "id": "knowledge-engine",
+      "level": 0,
+      "order": 4,
+      "title": "Core Knowledge Engine and Retrieval",
+      "kind": "module",
+      "scope": [
+        "/internal/engine/",
+        "/internal/knowledge/",
+        "/internal/evidence/",
+        "/internal/index/",
+        "/internal/plan/"
+      ],
+      "read": [
+        "internal/engine/engine.go",
+        "internal/engine/retrieve.go",
+        "internal/engine/submit.go",
+        "internal/engine/status.go",
+        "internal/knowledge/entry.go",
+        "internal/evidence/freshness.go",
+        "internal/index/index.go",
+        "internal/plan/plan.go"
+      ],
+      "brief": "Explain the typed knowledge contract in `internal/knowledge` (Markdown with YAML headers, kinds, basis values, identity, and structural validation rules) and how `internal/engine` orchestrates loading, health reporting (`StatusResult`), progressive budgeted retrieval (`overview`, `search`, `read`, `sources`), and atomic all-or-nothing `Submit`. Cover per-source content hashing, block anchor relocation, freshness evaluation (`fresh`, `stale`, `unknown`, `excluded`), and scope drift in `internal/evidence`. Detail the in-memory BM25F index rebuilt per invocation (`internal/index`) and deterministic module discovery and phased task planning (`internal/plan`).",
+      "expandable": true
+    },
+    {
+      "id": "storage-and-policy",
+      "level": 0,
+      "order": 5,
+      "title": "Storage, Security, and Ignore Policy",
+      "kind": "module",
+      "scope": [
+        "/internal/store/",
+        "/internal/fsx/",
+        "/internal/project/",
+        "/internal/atomicfs/",
+        "/internal/flock/",
+        "/internal/secrets/"
+      ],
+      "read": [
+        "internal/store/store.go",
+        "internal/fsx/root.go",
+        "internal/fsx/ignore.go",
+        "internal/fsx/policy.go",
+        "internal/project/project.go",
+        "internal/project/config.go",
+        "internal/flock/flock.go",
+        "internal/secrets/secrets.go"
+      ],
+      "brief": "Cover project root discovery, `.rwiki/config.yaml` strict decoding (`KnownFields(true)`), and per-user state directory keying under `$RWIKI_HOME` in `internal/project`. Explain `internal/fsx`'s `os.Root` confinement, non-blocking regular-file/no-symlink checks, and two-phase Universal Ignore Policy Engine (non-overridable Phase 1 hard limits for `outside`, `symlink`, `internal`, and `secret`; Phase 2 ordered 10-tier ignore evaluation with Git-tracked semantics and `RefusedSources`). Detail transactional multi-file publication, manifest commit points, `.txn` crash recovery, and quarantine in `internal/store`, supported by `internal/atomicfs`, OS-backed locks in `internal/flock`, and content credential scanning in `internal/secrets`.",
+      "expandable": true
+    },
+    {
+      "id": "generation-and-runtime",
+      "level": 0,
+      "order": 6,
+      "title": "Generation, LLM Client, and Observability",
+      "kind": "workflow",
+      "scope": [
+        "/internal/generate/",
+        "/internal/llm/",
+        "/internal/observe/",
+        "/internal/userconfig/"
+      ],
+      "read": [
+        "internal/generate/run.go",
+        "internal/generate/executor.go",
+        "internal/generate/scheduler.go",
+        "internal/llm/client.go",
+        "internal/llm/loop.go",
+        "internal/llm/meter.go",
+        "internal/observe/store.go",
+        "internal/userconfig/userconfig.go"
+      ],
+      "brief": "Document per-user executor configuration in `internal/userconfig` (named `api` and `agent` `ExecutorProfile` entries, `default_executor`, and layered budgets) and task orchestration in `internal/generate` (run lock, phase execution, repair round, `source_changed` guard, Agent CLI presets and JSONL parsers, affinity queues, tail work-stealing, and `coldPrefixGate`). Detail the `internal/llm` Direct API client for `openai-chat` and `openai-responses` protocols, strict append-only history with explicit Context Epoch Resets, `Client.Complete` admission, and 5-scope token/cache metering with honest `unmeasured` vs measured reporting. Explain `internal/observe`'s bounded event bus, redaction rules, reference pricing basis separation, terminal monitor, and `runs`/`logs` persistence under `\u003cRWIKI_HOME\u003e/worktrees/\u003cproject\u003e-\u003chash\u003e/runs/`.",
+      "expandable": true
+    },
+    {
+      "id": "git-sync-and-hooks",
+      "level": 0,
+      "order": 7,
+      "title": "Git Plumbing, Hooks, Sync, and Merge",
+      "kind": "workflow",
+      "scope": [
+        "/internal/gitx/",
+        "/internal/hooks/",
+        "/internal/sync/",
+        "/internal/merge/"
+      ],
+      "read": [
+        "internal/gitx/gitx.go",
+        "internal/hooks/hooks.go",
+        "internal/sync/status.go",
+        "internal/sync/config.go",
+        "internal/merge/driver.go",
+        "internal/merge/resolve.go"
+      ],
+      "brief": "Cover `internal/gitx`'s safe git plumbing invocation (optional locks disabled, `GIT_LITERAL_PATHSPECS=1`, environment stripping, `core.excludesFile` resolution, and worktree handling) and `internal/hooks`'s managed hook blocks, per-work-tree event journal, and branch-scoped `lazy` vs detached `auto` updates. Document Wiki synchronization configuration, status inspection, branch/external-repo sync subcommands (`status`, `pull`, `push`, `test`, `config`, `migrate-check`, `history`, `preview`) in `internal/sync`. Explain the `merge=rwiki` Git merge driver (`internal/merge/driver.go`) and conflict resolution workflow (`internal/merge/resolve.go`) distinguishing AI-managed entries from human-authored conflicts.",
+      "expandable": true
+    },
+    {
+      "id": "skills-workspace-export",
+      "level": 0,
+      "order": 8,
+      "title": "Skills, Workspaces, and Publishing",
+      "kind": "interface",
+      "scope": [
+        "/skills/",
+        "/internal/skillinstall/",
+        "/internal/workspace/",
+        "/internal/export/",
+        "/scripts/"
+      ],
+      "read": [
+        "skills/embed.go",
+        "skills/rwiki/SKILL.md",
+        "internal/skillinstall/skillinstall.go",
+        "internal/workspace/workspace.go",
+        "internal/export/export.go",
+        "scripts/publish-github-pages.mjs"
+      ],
+      "brief": "Explain how `skills/embed.go` embeds `skills/rwiki/` (`SKILL.md` and progressive-disclosure references enforcing eager retrieval and restrained generation) and how `internal/skillinstall` deploys and tracks agent skill copies using ownership manifests without clobbering user files. Cover multi-repository membership configuration, confinement, and cross-project inspection in `internal/workspace` (`.rwiki/workspace.yaml`). Detail derived Markdown/JSON snapshot exports in `internal/export` and the standalone zero-click GitHub Pages static Wiki publisher in `scripts/publish-github-pages.mjs`.",
+      "expandable": true
+    },
+    {
+      "id": "testing-and-benchmarks",
+      "level": 0,
+      "order": 9,
+      "title": "Testing, CI, and Benchmarks",
+      "kind": "testing",
+      "scope": [
+        "/benchmarks/",
+        "/internal/testenv/",
+        "/.github/workflows/"
+      ],
+      "read": [
+        "docs/TEST_STRATEGY.md",
+        ".github/workflows/ci.yml",
+        "internal/testenv/testenv.go",
+        "benchmarks/agent-ab/README.md",
+        "benchmarks/sqlite/README.md",
+        "benchmarks/sqlite/mattn/go.mod"
+      ],
+      "brief": "Summarize the offline test architecture across unit, Direct API `httptest` wire tests, scripted Agent CLI fakes, CLI end-to-end tests (`tests/e2e`), concurrency/crash-recovery checks, fuzz corpora, security regressions, and benchmarks (`tests/bench`), along with the documented gaps in `docs/TEST_STRATEGY.md`. Cover isolated temp project/home/git setup in `internal/testenv` and the multi-OS CI matrix (`gofmt`, `go vet`, `go test -race`, benchmark smoke, 6-target `CGO_ENABLED=0` cross-compilation) in `.github/workflows/ci.yml`. Describe the offline-testable benchmark harnesses under `benchmarks/`, including the `agent-ab` A/B isolation study, `sqlite` FTS5 driver comparison modules, citation anchoring, and retrieval evaluations.",
+      "expandable": true
+    },
+    {
+      "id": "git-sync-and-hooks/git-plumbing-and-worktrees",
+      "parent_id": "git-sync-and-hooks",
+      "level": 1,
+      "order": 10,
+      "title": "Git Plumbing and Detached Worktrees",
+      "kind": "module",
+      "scope": [
+        "/internal/gitx/"
+      ],
+      "read": [
+        "internal/gitx/gitx.go",
+        "internal/gitx/sync_helpers.go",
+        "internal/gitx/worktree.go"
+      ],
+      "brief": "Document Repo discovery (Find, LinkedWorktree), safe git invocation (Run, RunInDir, StripLocation, GIT_OPTIONAL_LOCKS=0, GIT_LITERAL_PATHSPECS=1, GIT_TERMINAL_PROMPT=0, LC_ALL=C, 2-minute default timeout), and object-name validation (CommitExists, TypeAt, IsAncestor). Cover NUL-terminated path config resolution (HooksDir, DefaultHooksDir, GlobalExcludesFile via configGetPath with symlink-safe resolveHooksParent and Unix/Windows trimGitPathLine), plus file, diff, and status helpers (ListFiles, TrackedFiles, DiffNames, CommitChanges, Status, ShowFile, Diff). Explain sync-oriented helpers (SourceTreeHash and CommitOnlyTouchesWiki excluding .rwiki/ and .gitattributes, DefaultBranch, ResolveRef, RevListCount, MergeBase, MergeInProgress, UnmergedPaths, StagedPaths, ShowStageBlob) and detached snapshot worktrees (AddDetachedWorktree with an empty core.hooksPath, RemoveWorktree, and PruneDetachedWorktrees using context.WithoutCancel)."
+    },
+    {
+      "id": "git-sync-and-hooks/git-hooks-and-event-journal",
+      "parent_id": "git-sync-and-hooks",
+      "level": 1,
+      "order": 11,
+      "title": "Managed Git Hooks and Event Journal",
+      "kind": "module",
+      "scope": [
+        "/internal/hooks/"
+      ],
+      "read": [
+        "internal/hooks/hooks.go",
+        "internal/hooks/detach_unix.go",
+        "internal/hooks/detach_windows.go"
+      ],
+      "brief": "Cover how Install, Inspect, and Uninstall manage `# \u003e\u003e\u003e rwiki \u003e\u003e\u003e` and `# \u003c\u003c\u003c rwiki \u003c\u003c\u003c` blocks across post-commit, post-merge, post-checkout, and post-rewrite hooks while preserving existing shell scripts, refusing non-shell hooks (ErrForeignHook) or unforced in-work-tree hook directories (ErrSharedHooksDir), and guarding recursion with RWIKI_HOOK_ACTIVE. Explain repository-local authority keys rwiki.autoupdate (AutoUpdateConfigured, SetAutoUpdate) and rwiki.hooks.branches (ConfiguredBranches, SetBranches, ParseBranches, MatchBranch), including why ModeAuto is restricted to `\u003ccommon git dir\u003e/hooks` (ErrAutoSharedHooksDir) and reports ModeLazy when local config does not authorize it. Document Binary executable resolution, cross-platform background detachment (detach using Setsid: true in detach_unix.go and CREATE_NEW_PROCESS_GROUP | detachedProcess in detach_windows.go), and the per-work-tree event journal driving lazy versus detached auto updates."
+    },
+    {
+      "id": "git-sync-and-hooks/wiki-sync-and-manifest",
+      "parent_id": "git-sync-and-hooks",
+      "level": 1,
+      "order": 12,
+      "title": "Wiki Sync, Config, and Manifests",
+      "kind": "workflow",
+      "scope": [
+        "/internal/sync/"
+      ],
+      "read": [
+        "internal/sync/config.go",
+        "internal/sync/manifest.go",
+        "internal/sync/catalog_merge.go"
+      ],
+      "brief": "Document the three sync modes (local, in-repo, git-branch), target types (same-repo-branch, external-repo), and machine-local roles (reader, maintainer, publisher) resolved by LoadEffectiveConfig and persisted by SaveEffectiveConfig across .rwiki/config.yaml, StateDir()/sync-local.json, local rwiki.hooks.branches, and .git/info/exclude marker blocks. Cover target safety validation (ValidateConfig, ValidateTarget, and ValidateRemoteURL rejecting code branches like main/master/dev/develop/release/*/current branch as well as file://, ext::, and option injection), CheckMigration safety diagnostics, and the sync workflow operations (status, pull, push, test, config, migrate-check, history, preview). Explain Manifest provenance tracking (ManifestSource branch, commit, and SourceTreeHash via ReadManifest, WriteManifest, and RefreshManifest) and MergeCatalogThreeWay semantics for conflict-free catalog.json merging (edit-beats-delete, ID deduplication, newer-plan scalar tie-breaking, Scope/Read/Uses set union, dangling/cyclic ParentID repair, and monotonic Order renormalization)."
+    },
+    {
+      "id": "git-sync-and-hooks/merge-driver-and-conflicts",
+      "parent_id": "git-sync-and-hooks",
+      "level": 1,
+      "order": 13,
+      "title": "Merge Driver and Conflict Resolution",
+      "kind": "workflow",
+      "scope": [
+        "/internal/merge/"
+      ],
+      "read": [
+        "internal/merge/driver.go",
+        "internal/merge/resolve.go",
+        "internal/merge/force_queue.go"
+      ],
+      "brief": "Document Git's merge=rwiki custom merge driver contract in RunMergeDriver, dispatching .rwiki/catalog.json to wikisync.MergeCatalogThreeWay, .rwiki/manifest.json to newer GeneratedAt selection, .rwiki/knowledge/**/*.md to mergeKnowledgeFiles, and all other paths to git merge-file. Explain IsManagedMarkdown frontmatter parsing (managed: true, erring false to protect human-authored content), EntryIDFromRelPath, and how conflicts between two AI-managed entries keep ours cleanly while queueing the entry ID in StateDir()/force-regenerate.json via AddForceRegenerate, LoadForceQueue, ForceRegenerateIDs, and RemoveForceRegenerate. Cover the post-conflict ResolveConflicts workflow across unmerged .rwiki index stages (1, 2, 3), automatic git add staging for resolved artifacts, and ManualConflict reporting plus symlink-safe ApplyManualResolution for human-authored (managed: false) entries requiring manual or agent-assisted semantic merging."
+    },
+    {
+      "id": "skills-workspace-export/rwiki-skill-and-install",
+      "parent_id": "skills-workspace-export",
+      "level": 1,
+      "order": 14,
+      "title": "Embedded Agent Skill and Installation",
+      "kind": "module",
+      "scope": [
+        "/skills/",
+        "/internal/skillinstall/"
+      ],
+      "read": [
+        "skills/embed.go",
+        "skills/rwiki/SKILL.md",
+        "skills/rwiki/references/retrieval.md",
+        "skills/rwiki/references/maintenance.md",
+        "skills/rwiki/references/entry-format.md",
+        "skills/rwiki/references/evidence.md",
+        "skills/rwiki/references/generation.md",
+        "internal/skillinstall/skillinstall.go"
+      ],
+      "brief": "Explain how `skills/embed.go` embeds `skills/rwiki` (`FS()` and `Reference(topic)`) to serve the `rwiki` Agent Skill and progressive-disclosure references covering L1-L4 budgeted retrieval and exit codes (`retrieval.md`), restrained maintenance and `lazy` vs opt-in `auto` git hooks (`maintenance.md`), YAML entry schema and 64-source citation folding (`entry-format.md`), basis/freshness/untrusted-input rules (`evidence.md`), and agent-authored vs `rwiki generate` onboarding (`generation.md`). Detail how `internal/skillinstall/skillinstall.go` resolves `GlobalTargets` (`agents`, `claude` honoring `CLAUDE_CONFIG_DIR`, `antigravity`) and `ProjectTargets`, filters via `Select`, classifies directory state (`missing`, `current`, `outdated`, `modified`, `foreign`, `linked`) using `.rwiki-skill.json` ownership manifests and `ContentHash()`, and writes atomically (setting `0o755` for `scripts/*`). Highlight safety guarantees: `--force` is required to touch foreign, linked, or modified directories, while `removeOwned` and `removeEmptyDirs` enforce `ownedPath`/`validName` traversal checks so user-added or edited files are preserved."
+    },
+    {
+      "id": "skills-workspace-export/multi-repo-workspaces",
+      "parent_id": "skills-workspace-export",
+      "level": 1,
+      "order": 15,
+      "title": "Multi-Repository Workspaces",
+      "kind": "module",
+      "scope": [
+        "/internal/workspace/"
+      ],
+      "read": [
+        "internal/workspace/workspace.go"
+      ],
+      "brief": "Document the `.rwiki/workspace.yaml` schema (`Version`, `Name`, `Members` with relative slash-separated `Path` and optional `Name`) and how `Find` walks ancestor directories across git work tree boundaries to locate enclosing workspaces while refusing symlinked or non-directory `.rwiki` paths. Cover confinement and untrusted-input defenses: `openRwikiDir` (`fsx.OpenRealDir`, `fsx.EnsureRealDir`), `Exists` regular-file `Lstat` checks, `loadFromRwikiRoot` (`fsx.ReadRegularInRoot` capped at 1 MiB, `KnownFields(true)`, single YAML document, `sanitizeWorkspaceYAMLError` stripping scalar values), `cleanMember` (`fsx.Clean`, rejecting the workspace root itself), and `Resolve` rejecting symlinks escaping the workspace. Explain membership operations (`MemberName`, `Abs`, `Member`, `Add` with collision disambiguation and sorting, `Remove`), repository discovery via `Scan` (depth-limited `.git` search skipping hidden dirs and `skipScan` build/dependency dirs), and atomic persistence in `Save` via `atomicfs.WriteFileInRoot`."
+    },
+    {
+      "id": "skills-workspace-export/export-and-pages-publishing",
+      "parent_id": "skills-workspace-export",
+      "level": 1,
+      "order": 16,
+      "title": "Snapshot Export and GitHub Pages Publishing",
+      "kind": "workflow",
+      "scope": [
+        "/internal/export/",
+        "/scripts/"
+      ],
+      "read": [
+        "internal/export/export.go",
+        "internal/export/root.go",
+        "scripts/publish-github-pages.mjs"
+      ],
+      "brief": "Walk through both derived publishing pipelines, noting that `.rwiki/knowledge/` remains the source of truth. For `internal/export/export.go`, cover `markdown` (`\u003cid\u003e.md` preserving YAML front matter with an export-time freshness note, plus `index.md` ordered by `kindOrder`) and `json` (`knowledge.json`) snapshots, `.rwiki` self-export refusal (`within`), `ErrNotEmpty` protection without `Force`, `eng.Verify(ctx, nil)` error gating (recording rejected entries in `Invalid` while keeping stale freshness as metadata), and the `rwiki-export.json` marker recording `Owned` byte digests. For `internal/export/root.go`, detail `os.Root` directory pinning (`openExportRoot`, `openVerifiedRoot`, `ensureDirChain`, `pinDir`, `checkPinned`), `checkOutputName` allowlisting, temp-file `Sync`/`Rename` writes, `maxMarkerBytes` marker validation, and conservative digest-verified pruning (`prune`/`pruneFile`) where legacy digestless markers authorize no deletions. Finally, document `scripts/publish-github-pages.mjs` (CLI flags `--branch`, `--dry-run`, `--no-api`): walking `.rwiki/knowledge/**/*.md`, YAML frontmatter parsing, collapsible nav tree and static HTML rendering (GFM tables, alerts, wiki cross-links, `git ls-files`-verified GitHub source-line citations, progressive Mermaid v11 diagrams), light/dark CSS and mobile scroll-snap drawer, weighted Cmd/Ctrl+K client-side search index (`search-index.json`/`search-index.js`), temp-dir `gh-pages` branch commits/pushes, and optional Pages activation via `gh api`."
+    },
+    {
+      "id": "testing-and-benchmarks/test-env-and-ci",
+      "parent_id": "testing-and-benchmarks",
+      "level": 1,
+      "order": 17,
+      "title": "Test Environment and CI Pipeline",
+      "kind": "testing",
+      "scope": [
+        "/internal/testenv/",
+        "/.github/workflows/"
+      ],
+      "read": [
+        "internal/testenv/testenv.go",
+        ".github/workflows/ci.yml",
+        "docs/TEST_STRATEGY.md"
+      ],
+      "brief": "Cover the internal/testenv package helpers (Isolate, Write, Git, GitProject, PlainProject, Open) that create isolated temporary repositories, redirect RWIKI_HOME, RWIKI_CONFIG, and GIT_CONFIG_GLOBAL to os.DevNull, clear RWIKI_LLM_* and RWIKI_EXECUTOR env vars, and inject deterministic git author/committer config so tests never touch user state. Document .github/workflows/ci.yml, including its push/pull_request triggers, contents: read permission, multi-OS test matrix (ubuntu-latest, macos-latest, windows-latest running gofmt -l ., go vet, go build, go test, non-Windows go test -race, and the Linux 1x ./tests/bench/ smoke test), and the 6-target CGO_ENABLED=0 cross-compile job (-trimpath -buildvcs=false for linux, darwin, and windows on amd64/arm64). Summarize the offline test-layer architecture (unit, httptest wire tests, fake agent CLIs, e2e, concurrency, crash recovery, fuzz corpora, security regressions) and explicitly listed gaps in docs/TEST_STRATEGY.md, such as internal/workspace lacking unit tests and unverified Windows CI runs."
+    },
+    {
+      "id": "testing-and-benchmarks/agent-ab-benchmark",
+      "parent_id": "testing-and-benchmarks",
+      "level": 1,
+      "order": 18,
+      "title": "Agent A/B Evaluation Harness",
+      "kind": "testing",
+      "scope": [
+        "/benchmarks/agent-ab/"
+      ],
+      "read": [
+        "benchmarks/agent-ab/README.md",
+        "benchmarks/agent-ab/adapters.go",
+        "benchmarks/agent-ab/dryrun.go"
+      ],
+      "brief": "Explain the controlled Condition A (source-only with .rwiki/ removed prior to the fixture's initial git commit, rwiki stripped from PATH, and no skill) versus Condition B (.rwiki/ retained, rwiki on PATH, and rwiki skills install --agent \u003cname\u003e run in isolated HOME) protocol, using byte-identical prompts and safety gates (--yes-spend, --max-runs, and --dry-run previewing planned runs via printPlannedRuns in dryrun.go). Detail fixture extraction via git archive, per-run environment isolation (HOME, XDG_*, TMPDIR, RWIKI_HOME, RWIKI_CONFIG, PATH, CODEX_HOME, OMP_PROFILE), and how benchmark-only auth passthrough differs from production CLI execution. Cover the adapter interface in adapters.go (Argv, Parse, Auth, EnvFor), ompAdapter and codexAdapter implementations (including verified vs UNVERIFIED notes), stubAdapter placeholders for claude and opencode, nullable agentOutput usage metrics, and extractRwikiCall / skill_reads adoption telemetry. Summarize the 10 YAML tasks across 9 categories in benchmarks/agent-ab/tasks/, deterministic regex/citation/clean-tree/check grading, JSON and summary.md outputs, and offline verification commands."
+    },
+    {
+      "id": "testing-and-benchmarks/sqlite-driver-benchmarks",
+      "parent_id": "testing-and-benchmarks",
+      "level": 1,
+      "order": 19,
+      "title": "SQLite FTS5 Driver Benchmarks",
+      "kind": "testing",
+      "scope": [
+        "/benchmarks/sqlite/"
+      ],
+      "read": [
+        "benchmarks/sqlite/README.md",
+        "benchmarks/sqlite/mattn/go.mod",
+        "benchmarks/sqlite/mattn/main.go",
+        "benchmarks/sqlite/mattn/common.go",
+        "benchmarks/sqlite/modernc/go.mod",
+        "benchmarks/sqlite/modernc/main.go",
+        "benchmarks/sqlite/ncruces/go.mod",
+        "benchmarks/sqlite/ncruces/main.go"
+      ],
+      "brief": "Explain why benchmarks/sqlite/ isolates mattn, modernc, and ncruces into standalone Go modules (exp/mattn, exp/modernc, exp/ncruces) so the core RepoWiki module carries no SQLite dependencies, providing empirical evidence for ADR-0002 and docs/BENCHMARKS.md section 3. Detail the identical run(driver) workload in each module's common.go: WAL journal mode with busy_timeout=5000, FTS5 unicode61 and trigram table probes, transactional insertion of 5,000 synthetic 400-word documents, and 200 two-term bm25(docs, 10.0, 5.0, 1.0) plus snippet() queries. Compare each driver's dependency footprint, dsn(p) format, CGO or Wasm requirements, and default vs -tags sqlite_fts5 and CGO_ENABLED=0 build variants (mattn/go-sqlite3 v1.14.53, modernc.org/sqlite v1.64.0, ncruces/go-sqlite3 v0.38.2), noting how those trade-offs support keeping files and an in-memory index."
+    },
+    {
+      "id": "testing-and-benchmarks/anchoring-and-retrieval",
+      "parent_id": "testing-and-benchmarks",
+      "level": 1,
+      "order": 20,
+      "title": "Anchoring and Retrieval Benchmarks",
+      "kind": "testing",
+      "scope": [
+        "/benchmarks/anchoring/",
+        "/benchmarks/retrieval/"
+      ],
+      "read": [
+        "benchmarks/anchoring/main.go",
+        "benchmarks/retrieval/eval.py",
+        "docs/BENCHMARKS.md"
+      ],
+      "brief": "Cover the two offline quality harnesses whose findings underpin RepoWiki's freshness and search policies in docs/BENCHMARKS.md. For benchmarks/anchoring/main.go, describe the read-only git history replay (git rev-list, log, ls-tree, batched cat-file --batch, diff -U0 --ignore-space-at-eol), random citation sampling across -sizes (default 10,30,80) and -horizons (default 1,5,20), stamping and checking via internal/evidence.Checker, and comparison of file, lines, and anchor policies (SourceOK/SourceInPlace/SourceMoved, relocated, false-stale, deleted, and checkNsPerCitation) with per-repo outputs stored under benchmarks/anchoring/results/. For benchmarks/retrieval/eval.py, document YAML frontmatter parsing into title/summary/tags and '## ' section chunks, invoking rwiki search --json --limit \u003cn\u003e --budget -1 for bm25 and bm25:translated (--rwiki or legacy --repowiki), CPU sentence-transformers encoding for BAAI/bge-small-en-v1.5, paraphrase-multilingual-MiniLM-L12-v2, and intfloat/multilingual-e5-small, and Reciprocal Rank Fusion (RRF_K = 60). Explain the hit@1, recall@3, recall@5, MRR, latency/cost, and misses@5 reporting and how these results justify BM25F without embeddings (ADR-0003) and anchor-based line citations."
+    },
+    {
+      "id": "storage-and-policy/project-discovery-and-config",
+      "parent_id": "storage-and-policy",
+      "level": 1,
+      "order": 21,
+      "title": "Project Discovery and Configuration",
+      "kind": "module",
+      "scope": [
+        "/internal/project/"
+      ],
+      "read": [
+        "internal/project/project.go",
+        "internal/project/config.go",
+        "internal/fsx/ignore.go"
+      ],
+      "brief": "Document Discover in internal/project/project.go, covering nearest-ancestor .rwiki/config.yaml detection (hasProjectConfig) bounded by the Git work tree, Home resolution ($RWIKI_HOME, %LocalAppData%\\rwiki, $XDG_STATE_HOME/rwiki, ~/.local/state/rwiki), SHA-256-keyed StateDir and PreviewDir/PreviewKnowledgeDir layouts, and detached-worktree overrides (StateDirOverride, StoreDirOverride, CacheKeyRoot, BranchOverride). Cover Config and SyncConfig in internal/project/config.go, detailing LoadConfig's confined reads via fsx.OpenRealDir and fsx.ReadRegularInRoot, the 1 MiB limit, strict YAML decoding (KnownFields(true), single-document enforcement, sanitizeConfigYAMLError), ConfigVersion checking, glob and ignore_files validation, and idempotent SaveConfig and Init flows (including --private adding to .git/info/exclude and creating .rwiki/.gitignore). Also explain how Project.Policy and resolveGitGlobalIgnore construct fsx.IgnoreOptions (including GIT_CONFIG_GLOBAL=/dev/null and GitGlobalConfigError) so Project.OpenRoot enforces uniform ignore semantics across discovery, reads, and verification."
+    },
+    {
+      "id": "storage-and-policy/ignore-policy-and-secrets",
+      "parent_id": "storage-and-policy",
+      "level": 1,
+      "order": 22,
+      "title": "Ignore Policy, Globbing, and Secrets",
+      "kind": "module",
+      "scope": [
+        "/internal/fsx/",
+        "/internal/secrets/"
+      ],
+      "read": [
+        "internal/fsx/ignore.go",
+        "internal/fsx/glob.go",
+        "internal/fsx/open_other.go",
+        "internal/secrets/secrets.go"
+      ],
+      "brief": "Explain internal/fsx's two-phase Universal Ignore Policy Engine, contrasting non-overridable Phase 1 hard limits (outside, symlink, internal, secret) and os.Root confinement with non-blocking regular-file opens (noting the !unix fallback wrappers openRootNoBlock, openRootDirNoBlock, and openFileNoBlock in internal/fsx/open_other.go) against Phase 2's ordered 10-tier IgnoreTier evaluation (TierGenerated through TierConfig, last-match-wins sorting by tier, depth, order, source, and line). Detail buildIgnoreEngine discovery (monorepo ancestor files, nested auto-ignore files, DefaultOptionalIgnoreNames, and explicit ignore_files), gitignore(5) parsing in parseSingleRule with doublestar validation, Git-tracked semantics (isGitOnlyTier, nonGitRules, higherTierInclude, shouldPruneDir, dirCache), rule-file safety (readConfinedIgnoreFile versus readTrustedGitIgnoreFile with its canonical info/exclude exemption and 2 MiB bound), and structured diagnostics (PathExplanation, RefusedIgnoreSource, PromptSummary). Cover internal/fsx/glob.go's CompileGlob, globToRegexp syntax (*, **, ?, [!abc], non-nested {a,b}, trailing /), MatchAny, and sync.Map caching. Finally, document internal/secrets/secrets.go's Scan function, its 11 credential rules, looksRandom entropy filtering (minimum length 12, mixed letters and digits, Shannon entropy \u003e= 3.3), and redact formatting."
+    },
+    {
+      "id": "storage-and-policy/transactional-knowledge-store",
+      "parent_id": "storage-and-policy",
+      "level": 1,
+      "order": 23,
+      "title": "Transactional Knowledge Store",
+      "kind": "module",
+      "scope": [
+        "/internal/store/"
+      ],
+      "read": [
+        "internal/store/store.go",
+        "internal/atomicfs/atomicfs.go",
+        "internal/flock/flock.go"
+      ],
+      "brief": "Document Store in internal/store/store.go (Dir, TxnDir, BackupDir, KeepBackups defaulting to 20, LockTimeout defaulting to 10s; sentinels ErrNotFound, ErrBusy, ErrUnsafe, ErrConflict; 4 MiB MaxEntryBytes and maxManifestBytes) and how openProjectRoot, openRealSubdir, and the dir-chain helpers pin every read, list, lock, and write to verified *os.Root handles over .rwiki, knowledge/, and .txn/. Walk through read and inspection APIs (Files, Read, Load, Exists, EntryState/CurrentEntryState, Revision/CurrentRevision, TxnStatus) and the Publish protocol: batch and parent-entry validation, locking via flock.AcquireInRoot, pre-flight recoverInRoot, optimistic Change.Check conflict detection, staging under .txn/\u003cid\u003e/new/\u003cn\u003e, prepareBackups before commit (discardPreparedBackups on failure), atomic manifest.json creation via atomicfs.WriteFileInRoot, and idempotent applyInRoot (re-verifying parent chains, confined projectRoot.Rename, deletes, pruneEmptyDirsInRoot, and closing handles before txnRoot.RemoveAll on Windows). Cover Recover/recoverInRoot—discarding uncommitted staging directories without a manifest, rolling valid committed manifests forward (including legacy transactions missing pre-committed backups), and quarantining invalid or unbackable manifests as *.corrupt—along with backupRegularInRoot, pruneBackups, and Backups."
+    },
+    {
+      "id": "storage-and-policy/atomic-io-and-file-locking",
+      "parent_id": "storage-and-policy",
+      "level": 1,
+      "order": 24,
+      "title": "Atomic I/O and File Locking",
+      "kind": "module",
+      "scope": [
+        "/internal/atomicfs/",
+        "/internal/flock/"
+      ],
+      "read": [
+        "internal/atomicfs/atomicfs.go",
+        "internal/atomicfs/atomicfs_unix.go",
+        "internal/atomicfs/atomicfs_windows.go",
+        "internal/flock/flock.go",
+        "internal/flock/flock_unix.go",
+        "internal/flock/flock_windows.go"
+      ],
+      "brief": "Explain internal/atomicfs's crash-safe replacement APIs (WriteFile, WriteFileInRoot, SyncDir, SyncRoot), detailing .tmp-* staging (10 random hex O_EXCL attempts inside *os.Root), Sync/Close/Chmod ordering, and pre-replace Lstat checks rejecting symlinks and non-regular files. Contrast platform implementations: Unix os.Rename/root.Rename and best-effort directory Sync in atomicfs_unix.go versus Windows atomicfs_windows.go, covering syncDir's non-POSIX-durability caveat, replaceLeafInRoot's bounded retries (windowsReplaceMaxAttempts = 12, windowsClearedRecheckMax = 2), classifyContention, targetAllowsRetry (rejecting read-only and non-regular targets), probeDeleteAccess (CreateFile with windows.DELETE and FILE_FLAG_OPEN_REPARSE_POINT), and windowsExtendedPath for paths \u003e= 248 chars. Document internal/flock's kernel-released exclusive locks (TryLock, Acquire with 5 ms to 100 ms exponential backoff, TryLockInRoot with its 8-attempt macOS transient ENOENT retry and pre/post-lock os.SameFile verification, read-only HeldInRoot probing, AcquireInRoot, and why Unlock keeps the lock file in place). Contrast Unix syscall.Flock (O_NONBLOCK, LOCK_EX|LOCK_NB, LOCK_SH|LOCK_NB, EINTR/EWOULDBLOCK handling in flock_unix.go) with Windows LockFileEx/UnlockFileEx locking a 1-byte sentinel at offset 0x7FFFFFFF (keeping byte-0 holder metadata readable and handling ERROR_LOCK_VIOLATION and ERROR_IO_PENDING in flock_windows.go)."
+    },
+    {
+      "id": "knowledge-engine/knowledge-entry-contract",
+      "parent_id": "knowledge-engine",
+      "level": 1,
+      "order": 25,
+      "title": "Knowledge Entry Contract and Validation",
+      "kind": "interface",
+      "scope": [
+        "/internal/knowledge/"
+      ],
+      "read": [
+        "internal/knowledge/entry.go",
+        "internal/knowledge/body.go",
+        "internal/knowledge/validate.go"
+      ],
+      "brief": "Document RepoWiki's typed Markdown-plus-YAML entry format (SchemaVersion 1), including the closed Kind set, Basis values (source, documented, confirmed, inferred), 1-based Lines YAML/JSON serialization, Source variants (path, url, note plus RepoWiki-computed hash and anchor), Origin, and ScopeState. Explain Parse (BOM stripping, CRLF normalization, KnownFields strict decoding, file-line error renumbering, colon-quoting hints), canonical byte-stable Render, and identity helpers (idPattern, MaxIDLength, ValidID, IDFromFile, Slugify, SourcePaths). Detail body parsing in body.go (fence-aware Sections with deduplicated GitHub-style anchors, UnclosedFence, Citations extraction separating inline code spans from Markdown links while ignoring network host:port endpoints, templates, and bare dotfiles, and IsEntryIDLink). Cover ValidateStructure rules and CLI-contract issue codes in validate.go, including size limits, decision-basis requirements, source/basis checks, glob compilation, conflict-marker detection, and secretText scanning across all submitter-controlled fields."
+    },
+    {
+      "id": "knowledge-engine/evidence-and-freshness",
+      "parent_id": "knowledge-engine",
+      "level": 1,
+      "order": 26,
+      "title": "Evidence Anchoring, Freshness, and Drift",
+      "kind": "module",
+      "scope": [
+        "/internal/evidence/"
+      ],
+      "read": [
+        "internal/evidence/anchor.go",
+        "internal/evidence/freshness.go",
+        "internal/knowledge/entry.go"
+      ],
+      "brief": "Explain how anchor.go implements trailing-whitespace/CR normalization, 64-bit FNV-1a line hashing, polynomial rolling block hashes (16-hex-character anchors), and single-pass fileLines.locate relocation that chooses the match closest to the recorded start line. Cover Checker caching (per-invocation file hashes, 8 MiB maxLineBytes text-splitting cap, lazy repository inventory) and the exact state model in freshness.go: entry states (fresh, stale, unknown) versus per-source states (ok, moved, in_place, changed, missing, excluded, unhashed, external), noting that excluded sources mark an entry stale. Detail Check versus CheckSources (skipping full inventory scans when drift is omitted), ScopeState hashing over sorted ScopeMembers, and non-staleness Drift reporting (FilesBefore and FilesNow). Walk through Stamp (mergeCitations folding body citations and computing hashes/anchors/scope state), Resolve (non-mutating integrity checks that emit source_unhashed warnings for unrecorded explicit citations while skipping bare prose mentions and entry-id cross-links), and Editable (stripping computed stamps and redundant header sources so body edits drive evidence)."
+    },
+    {
+      "id": "knowledge-engine/bm25f-search-index",
+      "parent_id": "knowledge-engine",
+      "level": 1,
+      "order": 27,
+      "title": "In-Memory BM25F Index and Tokenization",
+      "kind": "module",
+      "scope": [
+        "/internal/index/"
+      ],
+      "read": [
+        "internal/index/index.go",
+        "internal/index/tokenize.go",
+        "internal/engine/retrieve.go"
+      ],
+      "brief": "Explain the design choice of rebuilding an immutable in-memory BM25F index per invocation instead of maintaining a persistent index (avoiding corruption, migration, and cross-agent locking). Detail Build field weights (title 4.0, id and tags 3.0, summary and headings 2.0, paths/scope 1.5, body 1.0), BM25F parameters (k1=1.2, b=0.75), Search filtering and IDF scoring with query-term coverage scaling, and MatchSections using ownText so parent sections never double-count subsection matches (with 2x heading weighting and UTF-8-safe 160-byte snippet clipping). Document tokenize.go: the ASCII fast path in eachToken, stop-word filtering, needsSplit-gated identifier splitting (snake_case, camelCase, acronym boundaries, letter/digit transitions), dictionary-free overlapping CJK character bigrams, and EstimateTokens (1 token per CJK rune, 1 per 4 non-CJK bytes) used by engine/retrieve.go to enforce progressive output budgets."
+    },
+    {
+      "id": "knowledge-engine/discovery-and-planning",
+      "parent_id": "knowledge-engine",
+      "level": 1,
+      "order": 28,
+      "title": "Module Discovery and Phased Task Planning",
+      "kind": "module",
+      "scope": [
+        "/internal/plan/"
+      ],
+      "read": [
+        "internal/plan/layout.go",
+        "internal/plan/plan.go",
+        "internal/engine/plan.go"
+      ],
+      "brief": "Describe how layout.go deterministically classifies code, manifest, test, and non-module directories and performs top-down DiscoverModules splitting (default MaxModules 30, size targets derived from total code bytes, wrapper-directory pass-through, and Shallow modules for direct files in split directories), alongside explicit module glob overrides and collision-free assignIDs naming. Cover Build in plan.go: phased task scheduling across refresh/extend tasks (phase 0, gated by Managed or IncludeCurated), missing modules (phase 1, skipping modules already covered by existing scopes), architecture (phase 2), overview and testing (phase 3), and up to 30 ADR decision tasks (phase 4, with decisionID directory-prefix and numeric disambiguation). Explain deterministic file selection and scoring (rankFiles, entryPoints, overviewFiles, ciFiles, sample, scopeFiles) and Coverage calculation (excluding overview and architecture entries). Show how internal/engine/plan.go bridges project files, freshness/drift state, and optional unhashed planning into plan.Build, Summary, and relatedResolver (including planned create tasks and catalog nodes)."
+    },
+    {
+      "id": "knowledge-engine/engine-and-retrieval",
+      "parent_id": "knowledge-engine",
+      "level": 1,
+      "order": 29,
+      "title": "Engine Lifecycle and Progressive Retrieval",
+      "kind": "module",
+      "scope": [
+        "/internal/engine/"
+      ],
+      "read": [
+        "internal/engine/engine.go",
+        "internal/engine/retrieve.go",
+        "internal/engine/plan.go"
+      ],
+      "brief": "Explain Engine as the unified façade used by the CLI, skills, hooks, and generators: Open/OpenProject (root confinement via fsx.Root, store backup setup, Store.Recover on initialized projects, and evidence.Checker wiring), Reset cache invalidation, ExplainPath, lazy load with feature-branch preview overlay composition (DisablePreviewOverlay, project.PreviewDir, Item.Preview), lazy searchIndex construction, edit-distance closestIDs hints, Freshness versus FreshnessSources, and the stable CLI-contract error codes mapped by CodeOf. Detail progressive budgeted retrieval in retrieve.go: default token budgets (overview 1500, search 2000, read 4000, sources 3000, limit 8), Overview grouping (intro entries with summaries, others as id/title), Search (query and/or --path coverage scoring 3/2/1/0, first-hit guarantee with truncated flag), Read (SplitRef id#anchor, NoDrift, non-overlapping section-boundary fit with cutToBudget fallback and Next cursor), Editable, and Sources (numbered excerpts and policy-checked sourceDiff verifying regular files/blobs on both sides). Cover how engine/plan.go wires ProjectFiles, Plan (with and without freshness hashing), Summary for status reporting, and relatedResolver."
+    },
+    {
+      "id": "generation-and-runtime/executor-config-and-budgets",
+      "parent_id": "generation-and-runtime",
+      "level": 1,
+      "order": 30,
+      "title": "Executor Configuration and Budgets",
+      "kind": "interface",
+      "scope": [
+        "/internal/userconfig/"
+      ],
+      "read": [
+        "internal/userconfig/userconfig.go",
+        "internal/generate/executor.go",
+        "internal/llm/client.go"
+      ],
+      "brief": "Document per-user configuration loading and strict validation in `internal/userconfig` (`Config`, `Path`, `Load`, `Config.Validate`, and `configYAMLError` scrubbing raw scalar values), covering `RWIKI_CONFIG` and `RWIKI_HOME` resolution, single-document YAML decoding with `KnownFields(true)`, and why executor and spending settings never come from repositories. Detail named `ExecutorProfile` entries (`type: api` with `openai-chat`/`openai-responses` protocols, `api_key_env`, `CacheConfig`, and `final_tool_choice`; `type: agent` with `preset`, `profile`, `command`, `env`, and `billing_mode: subscription`), legacy `model`/`agents` compatibility, `ResolveExecutor` precedence (`SourceProfile`, `SourceRecommended` codex shorthand, `SourceAgentNative`, `SourceLegacy`), and `RWIKI_LLM_*` environment isolation so Direct API overrides never leak into Agent CLIs. Explain layered budget resolution via `ResolveBudget` (CLI flag \u003e executor \u003e global \u003e default, with `0` inheriting and `-1` meaning unlimited), `AllAPIKeyEnvs` credential stripping, and exact-model `pricing` rate validation (`replacement` vs `surcharge` `cache_write_mode`)."
+    },
+    {
+      "id": "generation-and-runtime/generation-orchestration",
+      "parent_id": "generation-and-runtime",
+      "level": 1,
+      "order": 31,
+      "title": "Task Orchestration and Executors",
+      "kind": "workflow",
+      "scope": [
+        "/internal/generate/"
+      ],
+      "read": [
+        "internal/generate/executor.go",
+        "internal/generate/agent_output.go",
+        "internal/generate/catalog.go"
+      ],
+      "brief": "Cover the `Executor` and `Session` interfaces (`ModelExecutor` and `AgentExecutor`, plus `MetaProvider`, `ObserverAware`, and `TextCompleter`), run-level orchestration in `internal/generate` (run lock, phase execution, repair round, `source_changed` guard, affinity queues, tail work-stealing, and `coldPrefixGate`), and read-only enforcement via `ReadLog` verification for embedded models versus before/after work-tree fingerprinting for external agents. Document `Presets`, `BuildAgentSpecE`, and `AgentExecutor.invokeWithOptions`, including read-only flags for `codex`, `omp`, `opencode`, `claude`, `agy` (including `agyReadOnlySettings` JSON deny rules and `stream-json` stdin encoding), and `cursor`, `RWIKI_LLM_*`/`REPOWIKI_LLM_*` and memory-plugin env isolation (`RWIKI_AGENT`, `OPENVIKING_*`), `omp` overlay YAML generation, and prompt-file/stdin handling past `maxArgvPrompt`. Explain `agentStreamParser` incremental JSONL parsing for `codex-json`, `omp-json`, and `agy-json`, detailing multi-session tracking, duplicate suppression, high-water-mark cumulative snapshots versus per-turn delta usage, `observed` vs partial/missing usage reporting, and `maxAgentStream`/`maxAgentOutput` limits. Detail progressive multi-level Wiki catalog planning via `PlanProgressiveCatalog`, covering Level 0 generation, bounded concurrent expansion across levels up to `MaxDepth` and `MaxEntries`, `overview` root guarantees, and incremental `onUpdate` callbacks."
+    },
+    {
+      "id": "generation-and-runtime/llm-client-and-metering",
+      "parent_id": "generation-and-runtime",
+      "level": 1,
+      "order": 32,
+      "title": "Direct API Client, Caching, and Metering",
+      "kind": "module",
+      "scope": [
+        "/internal/llm/"
+      ],
+      "read": [
+        "internal/llm/client.go",
+        "internal/llm/cache.go",
+        "internal/llm/loop.go"
+      ],
+      "brief": "Document `internal/llm`'s Direct API `Client` for `openai-chat` and `openai-responses` protocols, covering `Config` validation, redirect blocking (`http.ErrUseLastResponse`), gzip/SSE handling and `maxResponseBytes`, `Diagnostic` safe error mapping, retry/backoff honoring `Retry-After`, and `Client.Complete` unified pre-dispatch `EstimateRequestTokens` context-budget admission and `Meter.Dispatch` reservation. Detail wire usage parsing in `apiUsageWithExtras` (native `cached_tokens`, `prompt_cache_hit_tokens`/`miss_tokens`, gateway aliases, corroborated compatibility-zero handling, `CacheAnomaly` evidence recording, and honest `unmeasured` vs `measured` reporting) alongside 5-scope token/cache metering, `Client.PriceRoute` isolation, and uncertain-failure accounting. Explain capability-gated prompt caching in `internal/llm/cache.go` (`DetectCacheCapabilities`, `ValidateCacheConfig`, `prompt_cache_key` hashing, `prompt_cache_retention`, and `CanonicalToolSpecs`) and read-only `PrefixTracker.compare` versus post-confirmation `commit` across turns and repair sessions. Cover the bounded tool loop in `Client.Run`: strict append-only history within each Context Epoch, explicit Context Epoch Resets (`maybeResetEpoch`, `buildEpochMessages`, `protectedTailStart`) preserving `StaticMessage`/`ProjectContextMessage`, active `RepairMessage`, and the latest tool batch, `fitUnsentBatchToContext` post-clip state recomputation, and the `ToolDelivery` confirmation lifecycle (`DeliveryPrepared` to `DeliveryConfirmed` or `DeliveryUncertain`)."
+    },
+    {
+      "id": "generation-and-runtime/observability-and-run-logs",
+      "parent_id": "generation-and-runtime",
+      "level": 1,
+      "order": 33,
+      "title": "Observability Bus, Events, and Logs",
+      "kind": "module",
+      "scope": [
+        "/internal/observe/"
+      ],
+      "read": [
+        "internal/observe/events.go",
+        "internal/observe/bus.go",
+        "internal/observe/eventlog.go"
+      ],
+      "brief": "Document `internal/observe`'s stdlib-only schema-versioned `Event` contract (`SchemaVersion`, canonical event constants, `IsRunTerminal`, `UsageSnapshot`, `CacheSnapshot` with nullable `HitRate`, `PrefixSnapshot` hashes-only diagnostics, `BudgetSnapshot`, and `CacheField` wire evidence) and redaction/labeling rules keeping raw prompts, source code, and secrets out of logs by default. Explain the non-blocking `Bus` dispatcher (`NewBus`, `SetDefaults`, `Subscribe`, `Record`, `Emit`, `Close`), covering strictly increasing sequence assignment, 4096-event bounded per-sink queues, `EventLogGap` and deferred terminal event delivery on backpressure, and bounded drain timeouts returning `EvidenceReceipt` status. Detail `EventWriter` and `EventLog` persistence under `\u003cRWIKI_HOME\u003e/worktrees/\u003cproject\u003e-\u003chash\u003e/runs/` (record and file size caps, `EventLogTruncated` handling, `fsx.OpenRootReadOnly` pinned reads, and `JSONLDiagnostics` gap/corruption detection), along with reference pricing basis separation and live terminal monitoring."
+    },
+    {
+      "id": "cli-interface/dispatch-flags-and-help",
+      "parent_id": "cli-interface",
+      "level": 1,
+      "order": 34,
+      "title": "Dispatcher, Flags, Exit Codes, and Help",
+      "kind": "interface",
+      "scope": [
+        "/internal/cli/"
+      ],
+      "read": [
+        "internal/cli/cli.go",
+        "internal/cli/help.go",
+        "internal/cli/commands_core.go"
+      ],
+      "brief": "Document `Main` command dispatch across all 29 registered commands (including hidden `merge-driver` and `hook`), global flags (`--json`, `-C`/`-C=`/`--dir=`, `-h`/`--help`, `--version`), and post-command `--json` extraction via `extractBool` in `internal/cli/cli.go`. Detail the custom order-independent `flags` parser (`Bool`, `String`, `Int`, `List`, `--` separator, and `outputMode` recovery on parse errors), `selectOutput` framing conflict rules, `outputWriter` short-write/error capture, and `report` mapping `usageError`, `helpError`, and `engine.Code*` to `ExitOK` through `ExitExecutor` with `observe.SanitizeEvent` redaction. Cover `cmdHelp`, `commandDetails`, and embedded skill references (`entry`, `retrieval`, `evidence`, `maintenance`, `generation`) served through `helpTopics` in `internal/cli/help.go`."
+    },
+    {
+      "id": "cli-interface/knowledge-lifecycle-commands",
+      "parent_id": "cli-interface",
+      "level": 1,
+      "order": 35,
+      "title": "Core Knowledge Lifecycle Commands",
+      "kind": "workflow",
+      "scope": [
+        "/internal/cli/"
+      ],
+      "read": [
+        "internal/cli/commands_core.go",
+        "internal/cli/commands_plan.go",
+        "internal/cli/cli.go",
+        "internal/cli/help.go"
+      ],
+      "brief": "Document the L1-L4 retrieval and lifecycle handlers in `internal/cli/commands_core.go`: `init` (`--language`, `--private`, defaulting to `p.Git.Top`), `status` (including `addStatusExtras` attaching plan summary and hook state), `overview`, `search` (`--kind`, `--path`, `--limit`, `--budget`), `read` (`#section`/`--section`, `--toc`, `--no-drift`, `--editable`), `sources` (`--show`, `--diff`, `--budget`), `submit` (file or 4 MiB stdin, `-C`-relative paths, `--by`, `--curated`, `--force`, `--confirmed`, `--dry-run`, `--run`), `delete`, `verify` (`--strict` returning `ExitStale`), and `version`. Explain `cmdPlan` (`--all`) in `internal/cli/commands_plan.go`, including `planCommandOutput` attaching `has_progressive_catalog` and `catalog_drift` via `generate.DetectCatalogDrift` when a complete saved catalog exists. Cover JSON versus human rendering helpers (`printProjectLine`, `freshTag`, `wrap`, `indent`, `plural`) and how `submit` returns `exitError{ExitFailure}` in JSON mode when validation rejects entries."
+    },
+    {
+      "id": "cli-interface/generation-and-config-cli",
+      "parent_id": "cli-interface",
+      "level": 1,
+      "order": 36,
+      "title": "Generation, Update, and Config Commands",
+      "kind": "workflow",
+      "scope": [
+        "/internal/cli/"
+      ],
+      "read": [
+        "internal/cli/commands_generate.go",
+        "internal/cli/user_config.go",
+        "internal/cli/cli.go",
+        "internal/cli/commands_hooks.go"
+      ],
+      "brief": "Document `cmdGenerate`, `cmdUpdate` (`--create`), and shared `addRunFlags` covering executor/model/reasoning-effort overrides, budgets, `--only`, `--max-tasks`, `--concurrency`, `--strategy`, `--overview-first`, progressive catalog flags (`--progressive-catalog`, `--catalog-depth`, `--replan-catalog`, `--evolve-catalog`, `--no-evolve-catalog`), context/read/tool caps, and `--prompt`/`--prompt-file` (16 KiB limit via `resolveCustomPrompt`). Explain `parseRun` calling `selectOutput` before returning parse errors, the 5-level `resolveProfileWithOverrides` precedence, `budgetFrom` defaults (`defaultMaxRequests = 300`, `defaultMaxTokens = 3_000_000` for Direct API vs `0` for `ExecutorAgent`), and `user_config.go` (`loadUserConfig`, `invalidUserConfig`, `validateAgent` enforcing Codex `reasoning_effort` values). Detail `runTasks` orchestration including the no-executor noop fallback for up-to-date `update`, `--dry-run` override validation, `generate.ErrRunActive` mapped to `ExitBusy`, `merge.RemoveForceRegenerate`, `wikisync.RefreshManifest`, `markRunComplete`, JSONL `EventRunCompleted`/`EventRunEvidence` framing, and `ExitExecutor` vs `ExitFailure` exit codes. Cover `cmdConfig` (`show`, `path`, atomic `0o600` `init` from `userconfig.Example`), `executorViews`, and `agentView`."
+    },
+    {
+      "id": "cli-interface/runs-progress-and-logs",
+      "parent_id": "cli-interface",
+      "level": 1,
+      "order": 37,
+      "title": "Run History, Progress, and Log Commands",
+      "kind": "interface",
+      "scope": [
+        "/internal/cli/"
+      ],
+      "read": [
+        "internal/cli/commands_runs.go",
+        "internal/cli/cli.go",
+        "internal/cli/help.go"
+      ],
+      "brief": "Document the strictly read-only observability commands in `internal/cli/commands_runs.go`: `runs` (`list`, `show`, `watch`), `progress`, and `logs`. Explain why `openRunHistory` opens `observe.NewWorktreeStore` via `project.Discover` rather than `engine.Open` so transaction recovery and state-directory writes never occur, plus `openRunEvents` and `readRunEvents` polling `st.ActiveID()` to drain trailing bytes cleanly before exiting. Cover `--output` and historical `--json` framing behavior for `runs watch` and `logs --follow`, `observerOutputError` avoiding synthetic terminal events after streaming begins, worker/task/type filters (`normalizeWorkerFilter`, `--limit` ring buffer), `renderCacheAndCostLines`, `warnEventDiagnostics`, `catalog_order` in `progress --json`, and CJK-aware `textColumn` formatting."
+    },
+    {
+      "id": "cli-interface/git-hooks-sync-and-merge",
+      "parent_id": "cli-interface",
+      "level": 1,
+      "order": 38,
+      "title": "Git Hooks, Sync, and Merge Commands",
+      "kind": "workflow",
+      "scope": [
+        "/internal/cli/"
+      ],
+      "read": [
+        "internal/cli/commands_hooks.go",
+        "internal/cli/commands_sync.go",
+        "internal/cli/commands_merge.go",
+        "internal/cli/cli.go"
+      ],
+      "brief": "Document `cmdHooks` (`install`, `uninstall`, `status`, `trigger` with `--mode lazy|auto`, `--branches`, `--force`) and the hidden `cmdHookEvent` (`hook \u003cevent\u003e` and `hook auto-update`) in `internal/cli/commands_hooks.go`. Detail `RWIKI_HOOK_ACTIVE`, `RWIKI_HOOK_DISABLE`, `RWIKI_AUTO_DELAY`, `describeEvent` filtering, branch allowlisting, wiki-only commit loop prevention, local-config-only auto-update authorization, `autoEnviron`/`augmentEnvPath`, `auto.lock` coalescing (up to 5 rounds), and `openAutoEngineForCommit` pinning a detached worktree to the trigger commit with its `manifest.json` ancestor guard. Cover `cmdSync` in `internal/cli/commands_sync.go`, including default `cmdSyncOrchestrate` (pull, publisher auto-update, publisher auto-push), `status`, `pull`, `push`, `test`, `config show|set` (`--apply-hooks`), `migrate-check`, `history`, and `preview` isolating writes via `StoreDirOverride` and `DisablePreviewOverlay`. Document `cmdMergeDriver` (hidden `\u003cbase\u003e \u003cours\u003e \u003ctheirs\u003e \u003cpath\u003e`), `cmdMergeResolve` (automated conflict resolution plus `--apply-path`/`--file` manual resolution), and `cmdGit` (`setup-merge [--uninstall]`, `status`) in `internal/cli/commands_merge.go`."
+    },
+    {
+      "id": "cli-interface/ecosystem-and-diagnostics",
+      "parent_id": "cli-interface",
+      "level": 1,
+      "order": 39,
+      "title": "Workspace, Skills, Export, and Diagnostics",
+      "kind": "interface",
+      "scope": [
+        "/internal/cli/"
+      ],
+      "read": [
+        "internal/cli/commands_workspace.go",
+        "internal/cli/commands_skills.go",
+        "internal/cli/commands_doctor.go",
+        "internal/cli/cli.go",
+        "internal/cli/help.go"
+      ],
+      "brief": "Document `cmdWorkspace` (`init` with `--depth`/`--name`/`--knowledge`, `add`, `remove`, `status`, `search`) in `internal/cli/commands_workspace.go`, including `initWorkspaceProject` and `syncRootConfig` keeping optional root `.rwiki/config.yaml` modules and top-level excludes aligned with membership, `openMembers` skipping nested members, and cross-member BM25 search with budget capping and `shellArg`-escaped `rwiki -C` hints. Cover `cmdSkills` (`install`, `uninstall`, `status` with `--agent`, `--project`, `--force`) in `internal/cli/commands_skills.go`, explaining `skillTargets` global-versus-project selection and JSON `exitError{ExitFailure}` versus plain `engine.CodeConflict` error handling. Detail `cmdExport` (`--to` resolved against `-C`, `--format markdown|json`, `--force`, mapping `export.ErrNotEmpty` to `engine.CodeConflict`) and `cmdExplainPath` ignore-policy trace output in `internal/cli/commands_doctor.go`. Document `cmdDoctor` and `doctorProject` checks across `rwiki`, `git`, `state` writability, `config`, `executor`/`model`, `agents`, `skills`, `project`, `store` txn status, `knowledge` verify, `ignore`, active `run`, and `hooks`/`core.hooksPath`, exiting `ExitFailure` when any check reports `fail`."
+    }
+  ]
+}

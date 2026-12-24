@@ -2,3 +2,11 @@
 # https://github.com/edynasty/RepoWiki/blob/main/docs/CLI.md#configuration
 version: 1
 language: en
+sync:
+  mode: in-repo
+  target_type: same-repo-branch
+  remote: origin
+  branch: rwiki-docs
+  source_branch: main
+  hook_branches:
+    - main
