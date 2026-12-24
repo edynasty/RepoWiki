@@ -3,6 +3,7 @@ package generate
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -301,12 +302,16 @@ var Presets = map[string]userconfig.Agent{
 	"claude":   {Command: []string{"claude", "-p", "--permission-mode", "plan", "--output-format", "text"}},
 	"opencode": {Command: []string{"opencode", "run", "--agent", "plan", "--pure", "--dir", "{dir}", "{prompt}"}},
 	"omp": {
-		Command:      []string{"omp", "-p", "--mode", "json", "--no-session", "--no-tools", "--no-extensions", "--no-lsp", "--no-prewalk", "--no-rules", "--no-skills", "--no-context-files", "--tools", "read,grep,glob", "--cwd", "{dir}", "{prompt}"},
+		// --tools re-enables the named tools even under --no-tools. Only
+		// draft/repair get an allowlist. Use stdin at every prompt size.
+		Command:      []string{"omp", "-p", "--mode", "json", "--no-session", "--no-tools", "--no-extensions", "--no-lsp", "--no-prewalk", "--no-rules", "--no-skills", "--no-context-files", "--cwd", "{dir}"},
 		OutputFormat: "omp-json",
+		OMPCacheMode: llm.CacheModeAuto,
 	},
 	"agy": {
-		Command:      []string{"agy", "--mode", "plan", "--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands", "--settings", agyReadOnlySettings},
-		OutputFormat: "agy-json",
+		Command:          []string{"agy", "--mode", "plan", "--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands", "--settings", agyReadOnlySettings},
+		OutputFormat:     "agy-json",
+		ResumeAGYRepairs: true,
 	},
 	"cursor": {Command: []string{"cursor-agent", "-p", "--mode", "ask", "--output-format", "text", "--workspace", "{dir}", "{prompt}"}},
 }
@@ -411,8 +416,9 @@ func BuildAgentSpecE(cfg *userconfig.Config, prof userconfig.ExecutorProfile) (u
 		if cliProfile != "" {
 			extra = append(extra, "--profile", cliProfile)
 		}
-		if len(extra) > 0 && len(cmd) > 0 && cmd[len(cmd)-1] == "{prompt}" {
-			cmd = append(append(cmd[:len(cmd)-1:len(cmd)-1], extra...), "{prompt}")
+		cmd = append(cmd, extra...)
+		if mode := strings.ToLower(strings.TrimSpace(prof.Cache.Enabled)); mode != "" {
+			base.OMPCacheMode = mode
 		}
 	case "claude":
 		if effort != "" {
@@ -471,15 +477,12 @@ func BuildAgentSpecE(cfg *userconfig.Config, prof userconfig.ExecutorProfile) (u
 	if timeout == 0 {
 		timeout = base.TimeoutSeconds
 	}
-	return userconfig.Agent{
-		Command:        cmd,
-		Env:            prof.Env,
-		TimeoutSeconds: timeout,
-		OutputFormat:   base.OutputFormat,
-	}, nil
+	base.Command, base.Env, base.TimeoutSeconds = cmd, prof.Env, timeout
+	base.ResumeAGYRepairs = base.ResumeAGYRepairs && !strings.EqualFold(strings.TrimSpace(prof.Cache.Enabled), llm.CacheModeOff)
+	return base, nil
 }
 
-// AgentExecutor runs each task as one headless agent invocation.
+// AgentExecutor runs a separate headless process for each draft and repair.
 type AgentExecutor struct {
 	AgentName                string
 	ProfileSource            string
@@ -578,6 +581,7 @@ type agentSession struct {
 	a     *AgentExecutor
 	req   *Request
 	draft string
+	agy   agyConversation // never shared between tasks, even on the same worker
 }
 
 func (a *AgentExecutor) supportsSystemPromptFile() bool {
@@ -626,20 +630,22 @@ func hasCommandFlag(cmd []string, flags ...string) bool {
 	return false
 }
 
-// buildOmpOverlayYAML renders a minimal omp config overlay that caps per-read
-// line counts and (when configured) compaction thresholds so each turn injects
-// less uncached input and keeps prompt-cache hit rates high.
+func (a *AgentExecutor) sharesOMPPrefix() bool {
+	return a.Spec.OMPCacheMode != "" && a.Spec.OMPCacheMode != llm.CacheModeOff
+}
+
+// Bare reads are for navigation. An explicit line selector still returns
+// source text, not a summary, for checking citations.
 func (a *AgentExecutor) buildOmpOverlayYAML() string {
-	readLines := a.MaxReadLines
-	if readLines <= 0 {
-		readLines = 150
-	}
+	target, _ := agentReadLimits(a.MaxReadLines)
 	var b strings.Builder
 	b.WriteString("readLineNumbers: true\n")
 	b.WriteString("read:\n")
-	fmt.Fprintf(&b, "  defaultLimit: %d\n", readLines)
+	fmt.Fprintf(&b, "  defaultLimit: %d\n", target)
 	b.WriteString("  summarize:\n")
-	b.WriteString("    enabled: false\n")
+	b.WriteString("    enabled: true\n")
+	fmt.Fprintf(&b, "    minTotalLines: %d\n", target+1)
+	b.WriteString("    unfoldUntil: 0\n")
 	b.WriteString("compaction:\n")
 	b.WriteString("  enabled: true\n")
 	b.WriteString("  supersedeReads: true\n")
@@ -656,25 +662,38 @@ func (a *AgentExecutor) buildOmpOverlayYAML() string {
 }
 
 func (s *agentSession) Draft(ctx context.Context) (string, error) {
-	if s.a.supportsSystemPromptFile() {
-		out, err := s.a.invokeWithPrefix(ctx, AgentStaticPrefix(s.req), TaskPrompt(s.req), s.req.Writes)
-		s.draft = out
-		return out, err
-	}
-	out, err := s.a.invokeWithPrefix(ctx, "", AgentPrompt(s.req), s.req.Writes)
-	s.draft = out
-	return out, err
+	s.agy = agyConversation{}
+	return s.run(ctx, "")
 }
 
 func (s *agentSession) Repair(ctx context.Context, issues string) (string, error) {
-	if s.a.supportsSystemPromptFile() {
-		prompt := TaskPrompt(s.req) + "\n\nYour previous reply was:\n" + s.draft + "\n\n" + RepairPrompt(issues)
-		out, err := s.a.invokeWithPrefix(ctx, AgentStaticPrefix(s.req), prompt, s.req.Writes)
-		s.draft = out
-		return out, err
+	return s.run(ctx, RepairPrompt(issues))
+}
+
+func (s *agentSession) run(ctx context.Context, repair string) (string, error) {
+	opts := agentInvokeOpts{writes: s.req.Writes}
+	if s.a.Spec.ResumeAGYRepairs {
+		opts.agy = &s.agy
 	}
-	prompt := AgentPrompt(s.req) + "\n\nYour previous reply was:\n" + s.draft + "\n\n" + RepairPrompt(issues)
-	out, err := s.a.invokeWithPrefix(ctx, "", prompt, s.req.Writes)
+	if s.agy.id != "" {
+		// The rejected reply and its reads are already in this conversation.
+		opts.prompt = repair
+	} else {
+		if s.a.supportsSystemPromptFile() {
+			guidance := ""
+			if s.a.Spec.OMPCacheMode != "" {
+				guidance = ompReadGuidance
+				opts.cacheKey = s.req.PromptCacheKey
+			}
+			opts.systemPrefix, opts.prompt = agentStaticPrefix(s.req, guidance), TaskPrompt(s.req)
+		} else {
+			opts.prompt = AgentPrompt(s.req)
+		}
+		if repair != "" {
+			opts.prompt += "\n\nYour previous reply was:\n" + s.draft + "\n\n" + repair
+		}
+	}
+	out, err := s.a.invokeWithOptions(ctx, opts)
 	s.draft = out
 	return out, err
 }
@@ -697,21 +716,14 @@ func (a *AgentExecutor) invoke(ctx context.Context, prompt string, writes *RunWr
 	return a.invokeWithOptions(ctx, agentInvokeOpts{prompt: prompt, writes: writes})
 }
 
-func (a *AgentExecutor) invokeWithPrefix(ctx context.Context, systemPrefix, prompt string, writes *RunWrites) (string, error) {
-	return a.invokeWithOptions(ctx, agentInvokeOpts{
-		systemPrefix: systemPrefix,
-		prompt:       prompt,
-		writes:       writes,
-	})
-}
-
 // CompleteText implements TextCompleter for fast single-turn structured JSON
 // planning calls (disabling tools/LSP/MCP when supported by the CLI).
-func (a *AgentExecutor) CompleteText(ctx context.Context, systemPrompt, userPrompt, _ string) (string, error) {
+func (a *AgentExecutor) CompleteText(ctx context.Context, systemPrompt, userPrompt, cacheKey string) (string, error) {
 	if a.supportsSystemPromptFile() {
 		return a.invokeWithOptions(ctx, agentInvokeOpts{
 			systemPrefix: systemPrompt,
 			prompt:       userPrompt,
+			cacheKey:     cacheKey,
 			noTools:      true,
 		})
 	}
@@ -728,8 +740,10 @@ func (a *AgentExecutor) CompleteText(ctx context.Context, systemPrompt, userProm
 type agentInvokeOpts struct {
 	systemPrefix string
 	prompt       string
+	cacheKey     string
 	writes       *RunWrites
 	noTools      bool
+	agy          *agyConversation
 }
 
 func (a *AgentExecutor) invokeWithOptions(ctx context.Context, opts agentInvokeOpts) (string, error) {
@@ -778,50 +792,40 @@ func (a *AgentExecutor) invokeWithOptions(ctx context.Context, opts agentInvokeO
 		}
 	}
 	extraFlags := []string{}
+	if opts.agy != nil && opts.agy.id != "" {
+		// Never use --continue: the latest conversation can belong to another worker.
+		extraFlags = append(extraFlags, "--conversation", opts.agy.id)
+	}
 	if a.supportsSystemPromptFile() {
 		appendFlagIfMissing := func(flag string) {
 			if !hasCommandFlag(a.Spec.Command, flag) {
 				extraFlags = append(extraFlags, flag)
 			}
 		}
+		for _, fl := range []string{"--no-extensions", "--no-skills", "--no-rules", "--no-context-files", "--no-lsp", "--no-prewalk"} {
+			appendFlagIfMissing(fl)
+		}
+		if a.sharesOMPPrefix() && opts.cacheKey != "" {
+			// The preset command includes the model, effort and CLI profile,
+			// never the task, random temp paths, or a provider session ID.
+			key := sha256.Sum256([]byte(opts.cacheKey + "\x00" + strings.Join(a.Spec.Command, "\x00")))
+			extraFlags = append(extraFlags, "--prompt-cache-key", fmt.Sprintf("rwiki-%x", key[:24]))
+		}
 		if opts.noTools {
-			for _, fl := range []string{
-				"--no-tools",
-				"--no-extensions",
-				"--no-skills",
-				"--no-rules",
-				"--no-context-files",
-				"--no-lsp",
-				"--no-prewalk",
-			} {
-				appendFlagIfMissing(fl)
-			}
+			appendFlagIfMissing("--no-tools")
 			if !hasCommandFlag(a.Spec.Command, "--thinking") {
 				extraFlags = append(extraFlags, "--thinking=off")
 			}
 		} else {
-			if !hasCommandFlag(a.Spec.Command, "--tools", "--no-tools") {
-				extraFlags = append(extraFlags,
-					"--no-tools",
-					"--tools", "read,grep,glob",
-				)
+			if a.Spec.OMPCacheMode != "" || !hasCommandFlag(a.Spec.Command, "--tools", "--no-tools") {
+				appendFlagIfMissing("--no-tools")
+				extraFlags = append(extraFlags, "--tools", "read,grep,glob")
 			}
-			for _, fl := range []string{
-				"--no-extensions",
-				"--no-skills",
-				"--no-rules",
-				"--no-context-files",
-				"--no-lsp",
-				"--no-prewalk",
-			} {
-				appendFlagIfMissing(fl)
+			overlayFile := filepath.Join(tmp, "omp-overlay.yml")
+			if err := os.WriteFile(overlayFile, []byte(a.buildOmpOverlayYAML()), 0600); err != nil {
+				return "", &agentFailure{"agent_temp_dir", "cannot write the agent read settings"}
 			}
-			if overlayYAML := a.buildOmpOverlayYAML(); overlayYAML != "" {
-				overlayFile := filepath.Join(tmp, "omp-overlay.yml")
-				if err := os.WriteFile(overlayFile, []byte(overlayYAML), 0600); err == nil {
-					extraFlags = append(extraFlags, "--config", overlayFile)
-				}
-			}
+			extraFlags = append(extraFlags, "--config", overlayFile)
 		}
 	}
 	if prefixFile != "" {
@@ -922,6 +926,10 @@ func (a *AgentExecutor) invokeWithOptions(ctx context.Context, opts agentInvokeO
 	}
 	parser := newAgentStreamParser(a.Spec.OutputFormat, scope, agentStreamCallbacks{
 		OnEvent: func(ev observe.Event) {
+			// Don't wait for the entire entry or for an observer to flush.
+			if ev.Type == observe.EventAgentTurnCompleted && a.sharesOMPPrefix() {
+				llm.SignalAttemptSettled(ctx)
+			}
 			if bus != nil {
 				if ev.RequestedModel == "" {
 					ev.RequestedModel = a.RequestedModel
@@ -933,6 +941,7 @@ func (a *AgentExecutor) invokeWithOptions(ctx context.Context, opts agentInvokeO
 			}
 		},
 	})
+	parser.agyPrior = opts.agy
 	structured := a.Spec.OutputFormat == "codex-json" || a.Spec.OutputFormat == "omp-json" || a.Spec.OutputFormat == "agy-json"
 	if structured {
 		cmd.Stdout = parser
@@ -1005,8 +1014,15 @@ func (a *AgentExecutor) invokeWithOptions(ctx context.Context, opts agentInvokeO
 		settle("agent_canceled")
 		return "", ctx.Err()
 	}
+	if parsed.StreamError == "agent_conversation_mismatch" {
+		return fail(parsed.StreamError, "agent returned a different repair conversation")
+	}
 	if parsed.StreamError != "" {
 		return fail(parsed.StreamError, "agent output stream was incomplete or exceeded its limit")
+	}
+	resuming := opts.agy != nil && opts.agy.id != ""
+	if resuming && parsed.ResultError != "" {
+		parsed.ResultError = strings.ReplaceAll(parsed.ResultError, opts.agy.id, observe.SessionLabel(opts.agy.id))
 	}
 	if runErr != nil {
 		var exit *exec.ExitError
@@ -1018,8 +1034,14 @@ func (a *AgentExecutor) invokeWithOptions(ctx context.Context, opts agentInvokeO
 		}
 		return fail("agent_exit", "agent process failed")
 	}
-	if parsed.ResultError != "" && strings.TrimSpace(parsed.Text) == "" {
+	if parsed.ResultError != "" && (strings.TrimSpace(parsed.Text) == "" || resuming) {
 		return fail("agent_session_failed", parsed.ResultError)
+	}
+	if opts.agy != nil {
+		if resuming && !parser.agyCompleted {
+			return fail("agent_conversation_mismatch", "agent did not confirm the requested repair conversation")
+		}
+		parser.saveAGYConversation(parsed)
 	}
 	if stdout.truncated {
 		return fail("agent_stdout_limit", "agent stdout exceeded its size limit")

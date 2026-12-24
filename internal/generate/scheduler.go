@@ -186,10 +186,12 @@ func (r *runner) runPhaseAffinity(ctx context.Context, tasks []plan.Task, strate
 		return t, true
 	}
 
-	// Only embedded HTTP execution controls a shared wire prefix; external
-	// agents have no cache cohort under RepoWiki's control.
+	// The built-in OMP preset also has a shared prefix and reports when
+	// its first model turn ends. Other external commands own their routing.
 	_, embedded := r.o.Executor.(*ModelExecutor)
-	useStagger := embedded && strategy == SchedulePrefixAffinity && nWorkers > 1 && r.coldGate != nil
+	agent, external := r.o.Executor.(*AgentExecutor)
+	shared := embedded || external && agent.sharesOMPPrefix()
+	useStagger := shared && strategy == SchedulePrefixAffinity && nWorkers > 1 && r.coldGate != nil
 
 	var wg sync.WaitGroup
 	for i := 0; i < nWorkers; i++ {

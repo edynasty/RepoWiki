@@ -699,7 +699,7 @@ func (c *Client) Complete(ctx context.Context, req Request) (*Response, error) {
 			c.recordObservedModel(resp.Model)
 			attemptScope.ObservedModel = resp.Model
 			coldStart := c.meter.EndWithScope(attemptScope, resp.Usage, estimate, output)
-			signalAttemptSettled(ctx)
+			SignalAttemptSettled(ctx)
 			if bus != nil {
 				st := c.meter.Stats()
 				bud := c.meter.BudgetSnapshot()
@@ -784,7 +784,7 @@ func (c *Client) Complete(ctx context.Context, req Request) (*Response, error) {
 		} else {
 			c.meter.failUnknownWithScope(attemptScope, estimate, output) // dispatch or billing outcome uncertain
 		}
-		signalAttemptSettled(ctx)
+		SignalAttemptSettled(ctx)
 		if bus != nil {
 			errCode, httpStatus, message := Diagnostic(err)
 			bud := c.meter.BudgetSnapshot()

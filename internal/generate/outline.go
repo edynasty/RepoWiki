@@ -18,9 +18,6 @@ import (
 
 const (
 	maxOutlineFileBytes = 512 << 10
-	// Only annotate files that exceed a single read_file window (maxReadLines)
-	// so smaller files that fit in one read add zero prompt overhead.
-	minOutlineGoLines   = maxReadLines + 1
 	maxSymbolsPerFile   = 14
 	maxReadHintsBytes   = 2200
 	maxUpdateHintsBytes = 1200
@@ -110,10 +107,9 @@ func (h FileHint) Format() string {
 
 // buildReadHints inspects candidate files through root (respecting confinement,
 // ignore policy, and read_file's byte ceiling) and returns compact line counts
-// plus stdlib go/parser symbol outlines for large source files (>= minOutlineGoLines).
-// Small files that fit cleanly in a single read_file call add zero prompt overhead.
-// Total rendered bytes across all returned hints are strictly bounded by maxReadHintsBytes.
-func buildReadHints(root *fsx.Root, paths []string) []FileHint {
+// plus Go symbol outlines for files larger than the executor's normal read.
+// Total rendered bytes across all returned hints are bounded by maxReadHintsBytes.
+func buildReadHints(root *fsx.Root, paths []string, readWindow int) []FileHint {
 	if root == nil || len(paths) == 0 {
 		return nil
 	}
@@ -121,7 +117,13 @@ func buildReadHints(root *fsx.Root, paths []string) []FileHint {
 	hints := make([]FileHint, 0, len(paths))
 	used := 0
 	anyAnnotated := false
+	// Do not spend later files' path budget on the first file's symbols.
+	reserved := 0
 	for _, p := range paths {
+		reserved += len(p) + len("- \n")
+	}
+	for _, p := range paths {
+		reserved -= len(p) + len("- \n")
 		// Workpack E2: Never emit excluded or out-of-root paths in ReadHints.
 		clean, err := root.Check(p)
 		if err != nil {
@@ -149,15 +151,15 @@ func buildReadHints(root *fsx.Root, paths []string) []FileHint {
 			if norm != "" {
 				lines = strings.Count(norm, "\n") + 1
 			}
-			if lines >= minOutlineGoLines {
+			if lines > readWindow {
 				withLines := FileHint{Path: clean, Lines: lines}
 				withLinesLen := len(withLines.Format()) + 1
 				if withLinesLen <= remaining {
 					hint.Lines = lines
 					anyAnnotated = true
 					symOverhead := len(" — symbols: ")
-					symBudget := remaining - withLinesLen - symOverhead
-					if isLargeGoSource(clean, lines) && symBudget > 16 {
+					symBudget := remaining - withLinesLen - symOverhead - reserved
+					if symBudget > 16 && strings.HasSuffix(clean, ".go") && !strings.HasSuffix(clean, "_test.go") {
 						syms := parseGoSymbols(clean, data)
 						hint.Symbols = selectOutlineSymbols(syms, maxSymbolsPerFile, symBudget)
 					}
@@ -184,10 +186,6 @@ func buildReadHints(root *fsx.Root, paths []string) []FileHint {
 		return nil
 	}
 	return hints
-}
-
-func isLargeGoSource(p string, lines int) bool {
-	return lines >= minOutlineGoLines && strings.HasSuffix(p, ".go") && !strings.HasSuffix(p, "_test.go")
 }
 
 // parseGoSymbols extracts top-level types and functions/methods with exact

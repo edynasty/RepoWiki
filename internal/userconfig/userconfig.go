@@ -157,6 +157,11 @@ type Agent struct {
 	TimeoutSeconds int               `yaml:"timeout_seconds,omitempty"`
 	// OutputFormat optionally names a known structured stdout parser ("codex-json", "omp-json", "agy-json").
 	OutputFormat string `yaml:"-"`
+	// ResumeAGYRepairs is a capability of the built-in stream-json preset only.
+	ResumeAGYRepairs bool `yaml:"-"`
+	// OMPCacheMode is auto/on/off for the built-in OMP preset. A custom
+	// command may emit the same JSONL but owns its own tools and routing.
+	OMPCacheMode string `yaml:"-"`
 }
 
 // Budget limits one generate or update run. Zero means inherit/default; -1

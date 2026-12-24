@@ -43,7 +43,7 @@ func TestWorkpackEReadHintsHardByteBudget(t *testing.T) {
 	}
 	defer root.Close()
 
-	hints := buildReadHints(root, many)
+	hints := buildReadHints(root, many, maxReadLines)
 	if len(hints) == 0 {
 		t.Fatal("expected non-empty hints within budget")
 	}
@@ -99,7 +99,7 @@ func TestWorkpackEReadabilityParityConfinementAndSanitization(t *testing.T) {
 	if _, rerr := prepareRead(root, args); rerr == nil {
 		t.Fatal("expected prepareRead to reject huge.go above MaxReadBytes")
 	}
-	if got := buildReadHints(root, []string{"huge.go"}); len(got) != 0 {
+	if got := buildReadHints(root, []string{"huge.go"}, maxReadLines); len(got) != 0 {
 		t.Fatalf("unreadable file huge.go must not be given an outline: %#v", got)
 	}
 	if got := buildUpdateHints(root, "+++ b/huge.go\n@@ -1,2 +1,2 @@\n"); len(got) != 0 {
@@ -107,7 +107,7 @@ func TestWorkpackEReadabilityParityConfinementAndSanitization(t *testing.T) {
 	}
 
 	// 2. Confinement: excluded, escaping, and out-of-root paths must be omitted even in mixed lists.
-	mixed := buildReadHints(root, []string{"large.go", "ignored.go", "../outside.go", filepath.Join(dir, "large.go"), "escape.go"})
+	mixed := buildReadHints(root, []string{"large.go", "ignored.go", "../outside.go", filepath.Join(dir, "large.go"), "escape.go"}, maxReadLines)
 	if len(mixed) != 1 || mixed[0].Path != "large.go" {
 		t.Fatalf("excluded/out-of-root paths must not appear in ReadHints: %#v", mixed)
 	}
@@ -115,7 +115,7 @@ func TestWorkpackEReadabilityParityConfinementAndSanitization(t *testing.T) {
 	// 3. E-04 path sanitization: newlines/tabs in filenames never split prompt lines.
 	var oddHints []FileHint
 	if runtime.GOOS != "windows" {
-		oddHints = buildReadHints(root, []string{"odd\nname.go", "tab\tname.go"})
+		oddHints = buildReadHints(root, []string{"odd\nname.go", "tab\tname.go"}, maxReadLines)
 		if len(oddHints) != 2 {
 			t.Fatalf("expected 2 hints for sanitized filenames, got %#v", oddHints)
 		}
@@ -123,7 +123,7 @@ func TestWorkpackEReadabilityParityConfinementAndSanitization(t *testing.T) {
 		// Windows NTFS forbids control characters (\n, \t) in on-disk filenames:
 		// confirm buildReadHints omits them cleanly without error, and exercise
 		// FileHint.Format + TaskPrompt sanitization directly with synthetic paths.
-		if got := buildReadHints(root, []string{"odd\nname.go", "tab\tname.go"}); len(got) != 0 {
+		if got := buildReadHints(root, []string{"odd\nname.go", "tab\tname.go"}, maxReadLines); len(got) != 0 {
 			t.Fatalf("expected uncreatable Windows control-char paths to be omitted, got %#v", got)
 		}
 		oddHints = []FileHint{

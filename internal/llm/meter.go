@@ -81,7 +81,9 @@ func WithAttemptSettled(ctx context.Context, signal func()) context.Context {
 	return context.WithValue(ctx, attemptSettledKey{}, signal)
 }
 
-func signalAttemptSettled(ctx context.Context) {
+// SignalAttemptSettled releases prefix waiters on a real HTTP attempt or
+// observed agent turn, independently of telemetry delivery.
+func SignalAttemptSettled(ctx context.Context) {
 	if signal, ok := ctx.Value(attemptSettledKey{}).(func()); ok {
 		signal()
 	}

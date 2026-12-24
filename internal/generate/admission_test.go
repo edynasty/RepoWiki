@@ -114,7 +114,7 @@ func TestContractDModelExecutorRequestAdmission(t *testing.T) {
 					Project:        e.P.Name(),
 					Language:       e.P.Config.Language,
 					Task:           alphaTask,
-					ReadHints:      buildReadHints(e.Root, alphaTask.Read),
+					ReadHints:      buildReadHints(e.Root, alphaTask.Read, maxReadLines),
 					IgnoreSummary:  e.Root.Policy.PromptSummary(),
 					ProjectContext: buildStableProjectContext(p, nil),
 				}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/edynasty/RepoWiki/internal/fsx"
 	"github.com/edynasty/RepoWiki/internal/plan"
+	"github.com/edynasty/RepoWiki/internal/testenv"
 )
 
 func TestToolsWithOptionsCapsReadLines(t *testing.T) {
@@ -50,8 +51,10 @@ func TestBuildOmpOverlayYAMLAndStaticPrefix(t *testing.T) {
 	yml := a.buildOmpOverlayYAML()
 	for _, want := range []string{
 		"readLineNumbers: true",
-		"defaultLimit: 120",
-		"enabled: false",
+		"defaultLimit: 80",
+		"summarize:\n    enabled: true",
+		"minTotalLines: 81",
+		"unfoldUntil: 0",
 		"supersedeReads: true",
 		"thresholdTokens: 26214",
 		"keepRecentTokens: 16384",
@@ -85,6 +88,26 @@ func TestBuildOmpOverlayYAMLAndStaticPrefix(t *testing.T) {
 	}
 	if !strings.Contains(pa, "at most 120 lines") || !strings.Contains(pa, "~32768-token window") {
 		t.Fatalf("AgentStaticPrefix missing input/context caps:\n%s", pa)
+	}
+}
+
+func TestAgentHintsFollowNormalReadWindow(t *testing.T) {
+	testenv.Isolate(t)
+	dir := testenv.PlainProject(t, map[string]string{
+		"short.go":  workpackEGoFile(60),
+		"medium.go": workpackEGoFile(180),
+	})
+	r := runner{eng: testenv.Open(t, dir), o: Options{Executor: &AgentExecutor{}, MaxReadLines: 400}}
+	task := plan.Task{ID: "modules/demo", Action: plan.ActionCreate, Read: []string{"short.go", "medium.go"}}
+	req, _, _ := r.prepare(context.Background(), task)
+	prompt := AgentPrompt(req)
+	if !strings.Contains(prompt, "func Verify (180-180)") || strings.Contains(prompt, "func Verify (60-60)") {
+		t.Fatal("expected a direct jump to the medium file's declaration, without outlining the short file")
+	}
+	r.o.MaxReadLines = 40
+	req, _, _ = r.prepare(context.Background(), task)
+	if !strings.Contains(AgentPrompt(req), "func Verify (60-60)") {
+		t.Fatal("smaller configured read window should also expose short.go's declaration")
 	}
 }
 

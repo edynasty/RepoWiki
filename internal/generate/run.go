@@ -72,7 +72,7 @@ type Options struct {
 	// "independent", or "module-group".
 	Strategy string
 	// ColdStartStaggerTimeout bounds how long sibling workers wait for W1's
-	// first HTTP attempt to settle (default 15s). No provider warmth is inferred.
+	// first HTTP attempt or OMP turn (default 15s). No provider warmth is inferred.
 	ColdStartStaggerTimeout time.Duration
 	// Observer optionally receives structured runtime events.
 	Observer *observe.Bus // belongs to this run and is sealed before final records are written
@@ -1232,9 +1232,12 @@ func (r *runner) runTask(ctx context.Context, t plan.Task, workerID string) (tr 
 		} else {
 			targetRepair = nil
 		}
-		// A fresh agent invocation reads files as they are now.
+		// The previous conversation may contain superseded file contents.
 		for _, is := range issues {
 			if is.Code == engine.CodeSourceChanged {
+				if agent, ok := sess.(*agentSession); ok {
+					agent.agy = agyConversation{}
+				}
 				for p := range snapshot {
 					if h, err := r.eng.Root.HashFile(p); err == nil {
 						snapshot[p] = h
@@ -1286,11 +1289,15 @@ func (r *runner) prepare(ctx context.Context, t plan.Task) (*Request, string, ma
 	defer r.engMu.Unlock()
 	e := r.eng
 	e.Reset()
+	readWindow := maxReadLines
+	if _, external := r.o.Executor.(*AgentExecutor); external {
+		readWindow, _ = agentReadLimits(r.o.MaxReadLines)
+	}
 	req := &Request{
 		Project:        e.P.Name(),
 		Language:       e.P.Config.Language,
 		Task:           t,
-		ReadHints:      buildReadHints(e.Root, t.Read),
+		ReadHints:      buildReadHints(e.Root, t.Read, readWindow),
 		IgnoreSummary:  e.Root.Policy.PromptSummary(),
 		ProjectContext: r.projectContext,
 		PromptCacheKey: r.promptCacheKey,
@@ -1322,6 +1329,9 @@ func (r *runner) prepare(ctx context.Context, t plan.Task) (*Request, string, ma
 		}
 		if len(t.Stale) > 0 {
 			if src, err := e.Sources(ctx, t.ID, engine.SourcesOptions{Diff: true, Budget: 6000}); err == nil {
+				// Citation order differs between entries. Canonicalize only the
+				// diffs already selected within this task's evidence budget.
+				sort.Slice(src.Sources, func(i, j int) bool { return src.Sources[i].Path < src.Sources[j].Path })
 				var b strings.Builder
 				for _, s := range src.Sources {
 					if s.Diff != "" {

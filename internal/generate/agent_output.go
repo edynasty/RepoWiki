@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -63,6 +64,9 @@ type agentStreamParser struct {
 	agyStepIdx    int
 	agyStepActive bool
 	agyStepBuf    strings.Builder
+	agyPrior      *agyConversation
+	agyInitID     string
+	agyCompleted  bool
 	line          []byte
 	readBytes     int
 	skipLine      bool
@@ -625,6 +629,50 @@ func (p *agentStreamParser) feedOMPLine(line []byte) {
 	}
 }
 
+// A native conversation is private to one agentSession. Only the opaque label
+// produced by observe.SessionLabel goes into events and reports.
+type agyConversation struct {
+	id                                string
+	prompt, cached, output, reasoning int
+}
+
+var agyConversationID = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+func (p *agentStreamParser) saveAGYConversation(r agentParseResult) {
+	c := p.agyPrior
+	// A fresh full-prompt repair is safer than resuming an ambiguous session
+	// or subtracting a partial baseline from the next cumulative result.
+	if !p.agyCompleted || len(p.sessions) != 0 || !agyConversationID.MatchString(r.SessionID) ||
+		!r.UsageKnown || r.UsagePartial || !r.Usage.CacheMeasured {
+		*c = agyConversation{}
+		return
+	}
+	c.id = r.SessionID
+	c.prompt += r.Usage.PromptTokens
+	c.cached += r.Usage.CachedTokens
+	c.output += r.Usage.CompletionTokens
+	c.reasoning += r.Usage.ReasoningTokens
+}
+
+// Step updates are deltas. A multi-turn result can include earlier processes'
+// usage, already settled by the meter. Reconcile it before emitting live usage.
+func (p *agentStreamParser) agySnapshot(turns, in, cached, out, reasoning int, measured bool) {
+	if c := p.agyPrior; c != nil && c.id != "" && turns > 1 {
+		u := p.res.Usage
+		if p.usageKnown && in == u.PromptTokens && cached == u.CachedTokens && out == u.CompletionTokens && reasoning == u.ReasoningTokens {
+			// A process-local result already accounted for by its steps.
+			return
+		}
+		in, cached, out, reasoning = in-c.prompt, cached-c.cached, out-c.output, reasoning-c.reasoning
+		if !measured || cached < u.CachedTokens || in-cached < u.PromptTokens-u.CachedTokens ||
+			out < u.CompletionTokens || reasoning < u.ReasoningTokens || reasoning > out {
+			p.usagePartial = true
+			return
+		}
+	}
+	p.snapshot(in, cached, 0, out, reasoning, measured, false)
+}
+
 func (p *agentStreamParser) feedAGYLine(line []byte) {
 	type agyUsage struct {
 		InputTokens     *int `json:"input_tokens"`
@@ -669,6 +717,14 @@ func (p *agentStreamParser) feedAGYLine(line []byte) {
 	if sid == "" && ev.Result != nil {
 		sid = strings.TrimSpace(ev.Result.ConversationID)
 	}
+	if c := p.agyPrior; c != nil && c.id != "" {
+		mismatch := func(id string) bool { return id != "" && id != c.id }
+		if mismatch(sid) || ev.Result != nil && mismatch(ev.Result.ConversationID) ||
+			ev.StepUpdate != nil && mismatch(ev.StepUpdate.ConversationID) {
+			p.streamProblem("agent_conversation_mismatch")
+			return
+		}
+	}
 	if sid != "" {
 		p.setSession(sid)
 	}
@@ -697,6 +753,7 @@ func (p *agentStreamParser) feedAGYLine(line []byte) {
 
 	switch ev.Event {
 	case "init":
+		p.agyInitID = sid
 		if ev.Init != nil {
 			p.setObservedModel(ev.Init.Model)
 		}
@@ -781,10 +838,12 @@ func (p *agentStreamParser) feedAGYLine(line []byte) {
 			status = "failed"
 			p.usagePartial = true
 		}
+		p.agyCompleted = !failed && strings.EqualFold(res.Status, "SUCCESS") && sid != "" && sid == p.agyInitID &&
+			(res.ConversationID == "" || res.ConversationID == sid)
 		if res.Usage != nil {
-			in, cached, write, out, rsn, cacheMeas, writeReported := extractUsage(res.Usage)
+			in, cached, _, out, rsn, cacheMeas, _ := extractUsage(res.Usage)
 			if !failed || in > 0 || out > 0 {
-				p.snapshot(in, cached, write, out, rsn, cacheMeas, writeReported)
+				p.agySnapshot(res.NumTurns, in, cached, out, rsn, cacheMeas)
 			}
 		}
 		p.emitUsage()

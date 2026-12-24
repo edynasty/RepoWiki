@@ -424,6 +424,12 @@ func TestExtractEntry(t *testing.T) {
 // fakeAgent is the test binary acting as a headless agent. It answers with
 // an entry for the task in its prompt.
 func fakeAgent(mode string) int {
+	if mode == "omp-stream" {
+		return fakeOMPStream()
+	}
+	if mode == "agy-repair" {
+		return fakeAGYRepair()
+	}
 	prompt := ""
 	if len(os.Args) > 1 && os.Args[len(os.Args)-1] != "-" {
 		prompt = os.Args[len(os.Args)-1]

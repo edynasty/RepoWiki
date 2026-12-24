@@ -80,7 +80,7 @@ substituted.
 | Preset | Built-in command | Structured output parser | Profile override flags (`model`, `reasoning_effort`, `profile`) |
 |---|---|---|---|
 | `codex` | `codex exec --sandbox read-only --ephemeral --skip-git-repo-check --ignore-rules --color never --json -C {dir} -o {out} -` | `codex-json` | `-m <model>`, `-c model_reasoning_effort="<effort>"`, `-p <profile>` (inserted before `-`) |
-| `omp` | `omp -p --mode json --no-session --no-tools --no-rules --no-skills --no-context-files --tools read,grep,glob --cwd {dir} {prompt}` | `omp-json` | `--model <model>`, `--thinking <effort>`, `--profile <profile>` (inserted before `{prompt}`) |
+| `omp` | `omp -p --mode json --no-session --no-tools --no-extensions --no-lsp --no-prewalk --no-rules --no-skills --no-context-files --cwd {dir}` (stdin; adds `--tools read,grep,glob` for entries only) | `omp-json` | `--model <model>`, `--thinking <effort>`, `--profile <profile>` |
 | `claude` | `claude -p --permission-mode plan --output-format text` | plain text | `--model <model>` |
 | `opencode` | `opencode run --agent plan --pure --dir {dir} {prompt}` | plain text | `--model <model>` (inserted before `{prompt}`) |
 | `agy` | `agy --mode plan --output-format text --disable-slash-commands -p {prompt}` | plain text | — |
@@ -115,8 +115,12 @@ Notes on Codex CLI and structured JSONL usage parsing
   unreported on `codex-cli 0.172.0`).
 - `omp-json` parses `message_end` / `agent_end` assistant messages, counts
   `observedModelRequests` and `toolCalls`, captures `message.model` when
-  present, and accumulates `message.usage` (`input + cacheRead`, `cacheRead`,
-  `output`) as post-hoc `observed` usage.
+  present, and accumulates `message.usage` (`input + cacheRead + cacheWrite`,
+  `cacheRead`, `output`) as `observed` usage. The built-in preset uses stdin
+  even for long entries, and plans catalogs without tools. For entries, bare
+  reads default to at most 80 lines (or the lower `max_read_lines`) with
+  structural summaries for large code files. Explicit ranges still return
+  source text. These per-run settings do not modify your OMP configuration.
 - Unsupported `--model`, `--reasoning-effort`, or `profile` overrides (such as
   `--reasoning-effort` on `claude`/`opencode`, `profile` on `agy`, or model/effort
   flags on `cursor`/custom `command:`) fail loudly via `BuildAgentSpecE` (exit 2)
@@ -287,8 +291,17 @@ still match (`IfMatch`), and files the task could see are hashed; a cited file
 that changed while the agent worked is rejected with `source_changed`. The
 runner refreshes the snapshot and asks for one repair. Repairs are bounded
 (default one; `Options.Repairs`), and the full issue list is appended to the
-prompt. A repair re-invokes the agent with the previous reply and the issues
-(`agentSession.Repair`).
+prompt. Most agents receive the task and previous reply again. With the built-in
+`agy` preset, a repair continues **only that entry's** validated conversation by
+ID and sends just the feedback. Other entries always start fresh. A source
+change, incomplete session identity or incomplete usage forces a fresh prompt;
+set `cache.enabled: off` on the profile to disable continuation. Each attempt
+still counts against the request budget and runs the read-only checks. See
+[Antigravity headless mode](https://antigravity.google/docs/cli/headless#continue-a-conversation).
+
+For external agents `max_read_lines` is a ceiling in the prompt, not a target
+or a hard tool limit. The normal requested range is at most 80 lines, shortened
+for smaller ceilings. Agents control their own tools and provider caching.
 
 Published entries record `origin.by = agent:<name>`, the run id and HEAD.
 

@@ -1076,7 +1076,7 @@ func buildCatalogSystemPrompt(lang, projectName, repoDigest, customPrompt string
 	b.WriteString("You are the RepoWiki Hierarchical Catalog Architect.\n")
 	b.WriteString("Your job is to design a clean, developer-friendly, multi-level documentation catalog (similar to Qoder Repo Wiki) for the repository below.\n")
 	b.WriteString("RULES:\n")
-	b.WriteString("1. Respond with STRICT JSON ONLY matching {\"nodes\": [...]}. Do NOT wrap in prose. Do NOT invent files that are not in the digest.\n")
+	b.WriteString("1. Respond with STRICT JSON ONLY matching the schema requested by the task. Use only the supplied digest, no tools. Do NOT wrap in prose or invent files.\n")
 	b.WriteString("2. Write every `title` and `brief` in language: " + lang + ".\n")
 	b.WriteString("   - For zh-CN, write concise, idiomatic Chinese chapter titles (e.g., \"项目总览与快速开始\", \"系统架构总览\", \"后端微服务架构\", \"前端应用\", \"部署与运维\"), NOT raw directory paths.\n")
 	b.WriteString("3. `slug` must be lowercase ASCII kebab-case (matching ^[a-z0-9]+(?:-[a-z0-9]+)*$, 2-32 chars, no slashes).\n")

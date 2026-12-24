@@ -178,6 +178,42 @@ func TestDualLedgerEvidenceRejectsSearchOnlyAndTruncatedCitations(t *testing.T) 
 	})
 }
 
+func TestRefreshSharesDiffWithoutSharingEntry(t *testing.T) {
+	testenv.Isolate(t)
+	dir := testenv.GitProject(t, map[string]string{"a.go": "package demo\n\nconst A = 1\n", "b.go": "package demo\n\nconst B = 2\n"})
+	e := testenv.Open(t, dir)
+	var entries []*knowledge.Entry
+	for _, pair := range []string{"ab", "ba"} {
+		text := fmt.Sprintf("---\nid: modules/%s\nkind: module\ntitle: Module %s\nsummary: Two values.\nbasis: source\n---\n\n## Values\n\nSee `%c.go:3-3` and `%c.go:3-3`.\n", pair, pair, pair[0], pair[1])
+		en, err := knowledge.Parse([]byte(text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		entries = append(entries, en)
+	}
+	if _, err := e.Submit(t.Context(), entries, engine.SubmitOptions{By: "embedded:test"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a", "b"} {
+		if err := os.WriteFile(filepath.Join(dir, name+".go"), []byte("package demo\n\nconst "+strings.ToUpper(name)+" = 7\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := runner{eng: e}
+	var shared string
+	for _, en := range entries {
+		req, _, _ := r.prepare(t.Context(), plan.Task{Action: plan.ActionRefresh, ID: en.ID, Kind: en.Kind, Stale: []string{"a.go", "b.go"}})
+		prefix, entry, found := strings.Cut(TaskPrompt(req), en.ID)
+		if !found || !strings.Contains(entry, en.Title) || !strings.Contains(prefix, "const A = 7") || !strings.Contains(prefix, "const B = 7") {
+			t.Fatalf("missing refresh evidence before entry-specific text: %s", prefix)
+		}
+		if shared != "" && shared != prefix {
+			t.Fatal("citation order split the shared source diff prefix")
+		}
+		shared = prefix
+	}
+}
+
 // P0-B + P0-C + P0-D: Incremental update on a multi-file Go module carries over
 // verified unchanged citations from the prior published entry (0 Repairs, 0
 // redundant re-reads of unchanged files), provides changed Go symbol hints, and
