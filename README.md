@@ -88,7 +88,7 @@ and Windows — amd64 and arm64 — are also attached to
 [GitHub Releases](https://github.com/edynasty/RepoWiki/releases)):
 
 ```bash
-go install github.com/edynasty/RepoWiki/cmd/rwiki@v0.4.0
+go install github.com/edynasty/RepoWiki/cmd/rwiki@v0.4.1
 ```
 
 Then make the skill available to your agents (once per machine):
@@ -221,7 +221,7 @@ Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
 ## Status
 
-Current release: **`v0.4.0`** (see [CHANGELOG.md](CHANGELOG.md) for details).
+Current release: **`v0.4.1`** (see [CHANGELOG.md](CHANGELOG.md) for details).
 What has and has not been verified:
 
 - Unit, integration, CLI end-to-end, multi-process concurrency, crash

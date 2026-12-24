@@ -7,6 +7,20 @@ RepoWiki is pre-1.0: minor versions may change behavior and on-disk formats.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-24
+
+### Added
+
+- **`rwiki sync status --fast` (`internal/sync/status.go`, `internal/cli/commands_sync.go`)**: skips the full-repository `Plan` and module-drift scan for fast UI status checks while still evaluating source-branch freshness via `FreshnessSources`.
+
+### Fixed
+
+- **Raised `MaxSources` from `64` to `128` (`internal/knowledge/validate.go`, `internal/plan/plan.go`, `skills/rwiki/references/entry-format.md`)**: dense `overview` and module entries no longer fail validation with `source_invalid` when exceeding 64 folded citations (recommended target remains 12–30).
+
+### Performance
+
+- **Single-pass file sizing and per-`Engine` inventory cache (`internal/fsx/root.go`, `internal/engine/engine.go`, `internal/engine/plan.go`)**: added `fsx.Root.FilesWithSize` and cached policy-allowed project files per `Engine` until `Reset()`, eliminating redundant per-file `Root.Stat` (`noLinks`) calls and duplicate scans (`rwiki sync status --fast` dropped from ~27s to <1s and full `sync status` to ~2.5s on a ~8k-file monorepo).
+
 ## [0.4.0] - 2026-12-24
 
 ### Added
