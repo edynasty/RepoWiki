@@ -540,6 +540,12 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 							progSnap.Finished = &now
 							_ = obsStore.WriteProgress(progSnap)
 							return nil, ctx.Err()
+						} else if evErr != nil {
+							progSnap.Message = fmt.Sprintf("目录增量演进失败，继续更新已有章节：%v", evErr)
+							_ = obsStore.WriteProgress(progSnap)
+							if o.Progress != nil {
+								o.Progress(progSnap.Message)
+							}
 						}
 					}
 				}

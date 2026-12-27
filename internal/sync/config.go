@@ -57,7 +57,7 @@ type LocalConfig struct {
 	Role             string `json:"role,omitempty"`
 	AutoPull         bool   `json:"autoPull"`
 	AutoUpdate       bool   `json:"autoUpdate"`
-	AutoEvolve       bool   `json:"autoEvolve"`
+	AutoEvolve       *bool  `json:"autoEvolve,omitempty"`
 	AutoPush         bool   `json:"autoPush"`
 	AutoCheckRemote  bool   `json:"autoCheckRemote"`
 	AutoCommitInRepo bool   `json:"autoCommitInRepo"`
@@ -197,7 +197,9 @@ func LoadEffectiveConfig(ctx context.Context, p *project.Project) EffectiveConfi
 	}
 	cfg.AutoPull = lc.AutoPull
 	cfg.AutoUpdate = lc.AutoUpdate
-	cfg.AutoEvolve = lc.AutoEvolve
+	if lc.AutoEvolve != nil {
+		cfg.AutoEvolve = *lc.AutoEvolve
+	}
 	cfg.AutoPush = lc.AutoPush
 	cfg.AutoCheckRemote = lc.AutoCheckRemote
 	cfg.AutoCommitInRepo = lc.AutoCommitInRepo
@@ -254,11 +256,12 @@ func SaveEffectiveConfig(ctx context.Context, p *project.Project, cfg EffectiveC
 	}
 
 	excl := cfg.ExcludeLocally
+	autoEvolve := cfg.AutoEvolve
 	lc := LocalConfig{
 		Role:                 cfg.Role,
 		AutoPull:             cfg.AutoPull,
 		AutoUpdate:           cfg.AutoUpdate,
-		AutoEvolve:           cfg.AutoEvolve,
+		AutoEvolve:           &autoEvolve,
 		AutoPush:             cfg.AutoPush,
 		AutoCheckRemote:      cfg.AutoCheckRemote,
 		AutoCommitInRepo:     cfg.AutoCommitInRepo,

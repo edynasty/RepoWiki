@@ -243,3 +243,57 @@ func TestInspectStatusFast(t *testing.T) {
 		t.Errorf("Affected = %d %v, want 1 [overview]", rep.AffectedPages, rep.AffectedEntries)
 	}
 }
+
+func TestLoadEffectiveConfigAutoEvolveDefaultsTrue(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
+	t.Setenv("RWIKI_HOME", t.TempDir())
+
+	dir := testenv.GitProject(t, map[string]string{"main.go": "package main\n"})
+	ctx := context.Background()
+	p, err := project.Discover(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. No sync-local.json at all -> AutoEvolve and ExcludeLocally default true.
+	cfg := wikisync.LoadEffectiveConfig(ctx, p)
+	if !cfg.AutoEvolve {
+		t.Fatalf("default AutoEvolve without sync-local.json = false, want true")
+	}
+	if !cfg.ExcludeLocally {
+		t.Fatalf("default ExcludeLocally without sync-local.json = false, want true")
+	}
+
+	// 2. Legacy sync-local.json without autoEvolve key -> AutoEvolve still defaults true.
+	if err := os.MkdirAll(p.StateDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(p.StateDir(), "sync-local.json"), []byte(`{"role":"maintainer","autoUpdate":true}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg = wikisync.LoadEffectiveConfig(ctx, p)
+	if !cfg.AutoEvolve {
+		t.Fatalf("AutoEvolve with legacy sync-local.json omitting autoEvolve = false, want true")
+	}
+
+	// 3. Explicit opt-out saved via SaveEffectiveConfig -> AutoEvolve is false.
+	cfg.AutoEvolve = false
+	if err := wikisync.SaveEffectiveConfig(ctx, p, cfg); err != nil {
+		t.Fatalf("SaveEffectiveConfig(AutoEvolve=false): %v", err)
+	}
+	cfg = wikisync.LoadEffectiveConfig(ctx, p)
+	if cfg.AutoEvolve {
+		t.Fatalf("AutoEvolve after explicit opt-out = true, want false")
+	}
+
+	// 4. Re-enabling AutoEvolve -> AutoEvolve is true.
+	cfg.AutoEvolve = true
+	if err := wikisync.SaveEffectiveConfig(ctx, p, cfg); err != nil {
+		t.Fatalf("SaveEffectiveConfig(AutoEvolve=true): %v", err)
+	}
+	cfg = wikisync.LoadEffectiveConfig(ctx, p)
+	if !cfg.AutoEvolve {
+		t.Fatalf("AutoEvolve after re-enable = false, want true")
+	}
+}

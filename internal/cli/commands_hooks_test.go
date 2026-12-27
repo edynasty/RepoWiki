@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +17,8 @@ import (
 	"github.com/edynasty/RepoWiki/internal/generate"
 	"github.com/edynasty/RepoWiki/internal/hooks"
 	"github.com/edynasty/RepoWiki/internal/knowledge"
+	"github.com/edynasty/RepoWiki/internal/observe"
+	wikisync "github.com/edynasty/RepoWiki/internal/sync"
 	"github.com/edynasty/RepoWiki/internal/testenv"
 	"github.com/edynasty/RepoWiki/internal/userconfig"
 	"go.yaml.in/yaml/v3"
@@ -119,6 +122,69 @@ func TestAutoUpdateFakeAgent(t *testing.T) {
 		}
 	case "always-fail":
 		os.Exit(1)
+	case "evolve-webui":
+		inBytes, _ := io.ReadAll(os.Stdin)
+		prompt := string(inBytes)
+		if strings.Contains(prompt, `"update_scope"`) || strings.Contains(prompt, "update_scope") {
+			fmt.Print("```json\n" + `{
+  "add": [
+    {
+      "parent_id": "",
+      "slug": "webui",
+      "title": "Web UI Console",
+      "kind": "module",
+      "scope": ["webui/**"],
+      "read": ["webui/server.go"],
+      "uses": [],
+      "brief": "Document the web UI console.",
+      "expandable": false
+    }
+  ],
+  "update_scope": [],
+  "remove": []
+}` + "\n```\n")
+			os.Exit(0)
+		}
+		if strings.Contains(prompt, "overview") && !strings.Contains(prompt, "id: webui") && !strings.Contains(prompt, "webui/server.go") {
+			fmt.Print(`<<<RWIKI_ENTRY>>>
+---
+id: overview
+title: Project Overview
+kind: overview
+summary: Project overview including pkg and webui.
+basis: source
+sources:
+  - path: pkg/alpha.go
+    lines: 1-4
+related:
+  - webui
+---
+# Project Overview
+
+Covers ` + "`pkg/alpha.go:1-4`" + `.
+<<<END_RWIKI_ENTRY>>>
+`)
+			os.Exit(0)
+		}
+		fmt.Print(`<<<RWIKI_ENTRY>>>
+---
+id: webui
+title: Web UI Console
+kind: module
+summary: Web UI HTTP server.
+basis: source
+scope:
+  - webui/**
+sources:
+  - path: webui/server.go
+    lines: 1-4
+---
+# Web UI Console
+
+Serves HTTP console from ` + "`webui/server.go:1-4`" + `.
+<<<END_RWIKI_ENTRY>>>
+`)
+		os.Exit(0)
 	}
 
 	// Emit a valid refreshed entry citing pkg/alpha.go (lines 1-4).
@@ -455,4 +521,128 @@ func TestAutoUpdateContinuesOnNewEventAfterTaskFailure(t *testing.T) {
 			t.Fatalf("fake agent invocations = %s, want 1 (should not spin without new event)", got)
 		}
 	})
+}
+
+func TestAutoUpdateAutoEvolvesCatalogWithoutSyncLocalJSON(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("process-group handling differs on Windows")
+	}
+	testenv.Isolate(t)
+	pad := strings.Repeat("// implementation detail padding line for module discovery\n", 260)
+	dir := testenv.GitProject(t, map[string]string{
+		"go.mod":       "module example.com/test\n\ngo 1.24\n",
+		"pkg/alpha.go": "package pkg\n\n// Version 1.\nfunc Alpha() int { return 1 }\n" + pad,
+	})
+	e := testenv.Open(t, dir)
+	seedEntries := []*knowledge.Entry{
+		{
+			ID:      "overview",
+			Title:   "Project Overview",
+			Kind:    knowledge.KindOverview,
+			Summary: "Overview.",
+			Basis:   knowledge.BasisSource,
+			Sources: []knowledge.Source{{Path: "pkg/alpha.go", Lines: knowledge.Lines{From: 1, To: 4}}},
+			Body:    "# Project Overview\n\nStarts at `pkg/alpha.go:1-4`.\n",
+		},
+		{
+			ID:      "pkg-core",
+			Title:   "Package pkg",
+			Kind:    knowledge.KindModule,
+			Summary: "Alpha module.",
+			Basis:   knowledge.BasisSource,
+			Scope:   []string{"pkg/**"},
+			Sources: []knowledge.Source{{Path: "pkg/alpha.go", Lines: knowledge.Lines{From: 1, To: 4}}},
+			Body:    "# Package pkg\n\nAlpha in `pkg/alpha.go:1-4`.\n",
+		},
+	}
+	if _, err := e.Submit(context.Background(), seedEntries, engine.SubmitOptions{By: "test"}); err != nil {
+		t.Fatalf("seed submit: %v", err)
+	}
+	stateDir := e.P.StateDir()
+	obsStore := observe.NewStore(stateDir)
+	if err := obsStore.WriteCatalog(observe.CatalogPlan{
+		Language:   e.P.Config.Language,
+		MaxDepth:   3,
+		BuiltDepth: 1,
+		Complete:   true,
+		Nodes: []observe.CatalogNode{
+			{ID: "overview", Title: "Project Overview", Kind: "overview", Level: 0, Order: 1, Uses: []string{"pkg-core"}},
+			{ID: "pkg-core", Title: "Package pkg", Kind: "module", Level: 0, Order: 2, Scope: []string{"pkg/**"}, Read: []string{"pkg/alpha.go"}},
+		},
+	}); err != nil {
+		t.Fatalf("WriteCatalog: %v", err)
+	}
+	e.Close()
+
+	// Ensure no sync-local.json exists (mirrors repos using `rwiki hooks install --mode auto`).
+	_ = os.Remove(filepath.Join(stateDir, "sync-local.json"))
+
+	// Commit a brand-new uncovered module without modifying pkg/alpha.go.
+	testenv.Write(t, dir, map[string]string{
+		"webui/server.go": "package webui\n\n// Serve runs the web UI.\nfunc Serve() {}\n" + pad,
+	})
+	testenv.Git(t, dir, "add", "webui/server.go")
+	testenv.Git(t, dir, "commit", "-q", "-m", "add webui module")
+	head := testenv.Git(t, dir, "rev-parse", "HEAD")
+
+	writeFakeAgentConfig(t, map[string]string{
+		"RWIKI_FAKE_HOOK_AGENT": "evolve-webui",
+	})
+
+	j := hooks.Journal{Dir: stateDir}
+	env := &Env{Dir: dir, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
+	res := runAutoOnce(context.Background(), env, dir, 1, &hooks.Event{
+		Event:  "post-commit",
+		Head:   head,
+		Branch: "main",
+	}, j)
+	if !res.OK {
+		t.Fatalf("runAutoOnce failed: %+v", res)
+	}
+	if res.Published == 0 {
+		t.Fatalf("expected auto-update to evolve catalog and publish webui, got Published=0: %+v", res)
+	}
+
+	cat, err := obsStore.ReadCatalog()
+	if err != nil || cat == nil {
+		t.Fatalf("ReadCatalog after auto-update: %v", err)
+	}
+	foundWebui := false
+	for _, n := range cat.Nodes {
+		if n.ID == "webui" {
+			foundWebui = true
+			break
+		}
+	}
+	if !foundWebui {
+		t.Fatalf("catalog.json did not evolve to include webui node: %+v", cat.Nodes)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".rwiki", "knowledge", "webui.md")); err != nil {
+		t.Fatalf("expected evolved entry .rwiki/knowledge/webui.md to exist: %v", err)
+	}
+
+	// Verify explicit AutoEvolve=false opt-out prevents auto-evolution on a second new module.
+	e2 := testenv.Open(t, dir)
+	cfg := wikisync.LoadEffectiveConfig(context.Background(), e2.P)
+	cfg.AutoEvolve = false
+	if err := wikisync.SaveEffectiveConfig(context.Background(), e2.P, cfg); err != nil {
+		t.Fatalf("SaveEffectiveConfig(AutoEvolve=false): %v", err)
+	}
+	e2.Close()
+
+	testenv.Write(t, dir, map[string]string{
+		"admin/panel.go": "package admin\n\n// Panel runs admin.\nfunc Panel() {}\n" + pad,
+	})
+	testenv.Git(t, dir, "add", "admin/panel.go")
+	testenv.Git(t, dir, "commit", "-q", "-m", "add admin module")
+	head2 := testenv.Git(t, dir, "rev-parse", "HEAD")
+
+	res2 := runAutoOnce(context.Background(), env, dir, 2, &hooks.Event{
+		Event:  "post-commit",
+		Head:   head2,
+		Branch: "main",
+	}, j)
+	if !res2.OK || res2.Published != 0 {
+		t.Fatalf("expected AutoEvolve=false to skip evolution (Published=0), got %+v", res2)
+	}
 }
