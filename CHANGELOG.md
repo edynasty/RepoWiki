@@ -7,6 +7,14 @@ RepoWiki is pre-1.0: minor versions may change behavior and on-disk formats.
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-27
+
+### Fixed
+
+- **Allow incremental catalog evolution beyond the initial 48-entry cap (`internal/generate/catalog.go`)**: `EvolveProgressiveCatalog` previously reused `defaultCatalogMaxEntries` (`48`) as a hard ceiling on total nodes, silently dropping all `patch.Add` chapters whenever an existing catalog was already at 48/48 chapters. When `opts.MaxEntries` is unset, evolution now reserves post-removal headroom (`max(48, len(nodes) + max(12, len(targetMods)*4))`) so new modules can always be mounted; if an explicit `MaxEntries` cap or invalid nodes reject all proposed additions with no other patch changes, evolution now returns an explicit error instead of succeeding silently.
+- **Imply `--progressive-catalog` when `--evolve-catalog` or `--replan-catalog` is set (`internal/generate/run.go`, `internal/cli/commands_generate.go`)**: running `rwiki update --create --evolve-catalog` directly without repeating `--progressive-catalog` now enters the progressive catalog evolution flow instead of falling back to baseline `modules/*` tasks.
+- **Surface catalog evolution failures and empty-patch no-ops (`internal/generate/run.go`, `internal/cli/commands_generate.go`, `internal/cli/commands_hooks.go`)**: added `Report.CatalogNote`, preserved evolution warnings in `progress.json` instead of overwriting them with completion/up-to-date messages, and printed them in CLI run output and background `auto.log`.
+
 ## [0.4.2] - 2026-12-27
 
 ### Fixed
