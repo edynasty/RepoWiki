@@ -154,7 +154,7 @@ func runTasks(ctx context.Context, env *Env, op string, actions map[string]bool,
 	o := generate.Options{
 		Operation: op, Actions: actions, Only: rf.only, MaxTasks: rf.maxTasks,
 		Concurrency: rf.concurrency, Strategy: strategy, DryRun: rf.dryRun,
-		OverviewFirst: rf.overviewFirst, ProgressiveCatalog: rf.progressiveCatalog,
+		OverviewFirst: rf.overviewFirst, ProgressiveCatalog: rf.progressiveCatalog || rf.evolveCatalog || rf.replanCatalog,
 		CatalogMaxDepth: rf.catalogDepth, ReplanCatalog: rf.replanCatalog,
 		EvolveCatalog: rf.evolveCatalog, NoEvolveCatalog: rf.noEvolveCatalog,
 		ForceIDs:      forceIDs,
@@ -464,6 +464,9 @@ func renderRun(w io.Writer, rep *generate.Report) {
 		return
 	}
 	if len(rep.Tasks) == 0 {
+		if rep.CatalogNote != "" {
+			fmt.Fprintf(w, "catalog evolution note: %s\n", rep.CatalogNote)
+		}
 		fmt.Fprintln(w, "Nothing to do: knowledge is up to date with the plan.")
 		return
 	}
@@ -517,6 +520,9 @@ func renderRun(w io.Writer, rep *generate.Report) {
 	renderCacheAndCostLines(w, rep)
 	if rep.BudgetNote != "" {
 		fmt.Fprintf(w, "budget note: %s\n", rep.BudgetNote)
+	}
+	if rep.CatalogNote != "" {
+		fmt.Fprintf(w, "catalog evolution note: %s\n", rep.CatalogNote)
 	}
 	if e := rep.Evidence; e != nil && (e.Events != "complete" || e.RecordsError != "") {
 		fmt.Fprintf(w, "run evidence: events=%s, dropped=%d, truncated=%t", e.Events, e.Dropped, e.Truncated)

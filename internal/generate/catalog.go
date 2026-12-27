@@ -17,9 +17,10 @@ import (
 )
 
 const (
-	defaultCatalogMaxDepth   = 3 // levels 0..3 => up to 4 levels (1级/2级/3级/4级目录)
-	defaultCatalogMaxEntries = 48
-	maxCatalogReadBytes      = 128 << 10 // avoid auto-selecting massive SQL dumps as Read-first files
+	defaultCatalogMaxDepth           = 3 // levels 0..3 => up to 4 levels (1级/2级/3级/4级目录)
+	defaultCatalogMaxEntries         = 48
+	defaultCatalogEvolveMaxAdditions = 12
+	maxCatalogReadBytes              = 128 << 10 // avoid auto-selecting massive SQL dumps as Read-first files
 )
 
 // CatalogPlanOptions controls progressive multi-level Wiki catalog planning.
@@ -584,10 +585,6 @@ func EvolveProgressiveCatalog(
 	if maxDepth > 4 {
 		maxDepth = 4
 	}
-	maxEntries := opts.MaxEntries
-	if maxEntries <= 0 {
-		maxEntries = defaultCatalogMaxEntries
-	}
 	lang := strings.TrimSpace(opts.Language)
 	if lang == "" {
 		lang = strings.TrimSpace(existing.Language)
@@ -721,11 +718,28 @@ func EvolveProgressiveCatalog(
 		}
 	}
 
+	// Compute effective entry ceiling after removals: when the caller did not
+	// set an explicit MaxEntries cap, incremental evolution must still have
+	// headroom above existing full-size catalogs (e.g. already at 48/48) so
+	// newly discovered modules are not silently dropped.
+	maxEntries := opts.MaxEntries
+	if maxEntries <= 0 {
+		maxEntries = defaultCatalogMaxEntries
+		if len(targetMods) > 0 {
+			addBudget := max(defaultCatalogEvolveMaxAdditions, len(targetMods)*4)
+			if needed := len(nodes) + addBudget; needed > maxEntries {
+				maxEntries = needed
+			}
+		}
+	}
+
 	// 3. Additions: mount under existing parent or as a new top-level chapter.
 	var addedNodes []observe.CatalogNode
+	cappedAdds := 0
 	orderSeq := maxOrder
-	for _, add := range patch.Add {
+	for i, add := range patch.Add {
 		if len(nodes)+len(addedNodes) >= maxEntries {
+			cappedAdds = len(patch.Add) - i
 			break
 		}
 		parentID := strings.TrimSpace(add.ParentID)
@@ -756,6 +770,12 @@ func EvolveProgressiveCatalog(
 			ch.Expandable = false
 		}
 		addedNodes = append(addedNodes, ch)
+	}
+	if len(patch.Add) > 0 && len(addedNodes) == 0 && len(updatedIDs) == 0 && len(patch.Remove) == 0 {
+		if cappedAdds > 0 {
+			return nil, fmt.Errorf("catalog evolution reached entry limit (%d/%d); could not mount %d proposed chapter(s)", len(nodes), maxEntries, cappedAdds)
+		}
+		return nil, fmt.Errorf("catalog evolution proposed %d chapter(s) but none were valid", len(patch.Add))
 	}
 
 	// Optional 1-level child expansion for large newly added expandable subsystems.

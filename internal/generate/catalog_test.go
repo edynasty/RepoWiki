@@ -3,6 +3,7 @@ package generate
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -447,6 +448,404 @@ func TestRunProgressiveUpdateCreateEvolvesCatalogWithoutRewritingUntouched(t *te
 		if n.ID == "legacy-removed" {
 			t.Fatalf("obsolete legacy-removed should have been pruned from catalog.json")
 		}
+	}
+}
+
+func TestEvolveProgressiveCatalogAddsChapterAtDefaultMaxEntries(t *testing.T) {
+	dir := t.TempDir()
+	eng, err := engine.Open(context.Background(), dir)
+	if err != nil {
+		t.Fatalf("engine.Open: %v", err)
+	}
+	defer eng.Close()
+
+	files := []plan.File{
+		{Path: "README.md", Size: 500},
+		{Path: "internal/webui/server.go", Size: 20000},
+	}
+	nodes := make([]observe.CatalogNode, 0, defaultCatalogMaxEntries)
+	nodes = append(nodes, observe.CatalogNode{
+		ID: "overview", Level: 0, Order: 1, Title: "项目总览", Kind: "overview", Read: []string{"README.md"},
+	})
+	for i := 1; i < defaultCatalogMaxEntries; i++ {
+		name := fmt.Sprintf("mod%02d", i)
+		filePath := fmt.Sprintf("internal/%s/main.go", name)
+		files = append(files, plan.File{Path: filePath, Size: 12000})
+		nodes = append(nodes, observe.CatalogNode{
+			ID:    name,
+			Level: 0,
+			Order: i + 1,
+			Title: "Module " + name,
+			Kind:  "module",
+			Scope: []string{fmt.Sprintf("/internal/%s/", name)},
+			Read:  []string{filePath},
+		})
+	}
+	if len(nodes) != defaultCatalogMaxEntries {
+		t.Fatalf("seed catalog nodes = %d, want %d", len(nodes), defaultCatalogMaxEntries)
+	}
+
+	base := plan.Build(plan.Inputs{Files: files})
+	existing := &observe.CatalogPlan{
+		Language:   "zh-CN",
+		MaxDepth:   3,
+		BuiltDepth: 1,
+		Complete:   true,
+		Nodes:      nodes,
+	}
+	drift := DetectCatalogDrift(existing, files, base)
+	if !drift.HasChanges() || len(drift.UncoveredModules) == 0 {
+		t.Fatalf("expected internal/webui uncovered in drift, got %+v", drift)
+	}
+
+	comp := &fakeCatalogCompleter{
+		replies: func(_ int, _ string) string {
+			return `{
+				"add": [
+					{"parent_id": "", "slug": "webui-console", "title": "Web UI 控制台", "kind": "module", "scope": ["/internal/webui/"], "read": ["internal/webui/server.go"], "brief": "Document Web UI console.", "expandable": false}
+				],
+				"update_scope": [],
+				"remove": []
+			}`
+		},
+	}
+
+	ev, err := EvolveProgressiveCatalog(context.Background(), eng, existing, files, base, drift, comp, CatalogEvolutionOptions{
+		CatalogPlanOptions: CatalogPlanOptions{MaxDepth: 3, Language: "zh-CN", Commit: "1030b6c"},
+		AllowRemovals:      true,
+	})
+	if err != nil {
+		t.Fatalf("EvolveProgressiveCatalog: %v", err)
+	}
+	if len(ev.AddedIDs) != 1 || ev.AddedIDs[0] != "webui-console" {
+		t.Fatalf("AddedIDs = %v, want [webui-console]", ev.AddedIDs)
+	}
+	if len(ev.Catalog.Nodes) != defaultCatalogMaxEntries+1 {
+		t.Fatalf("len(ev.Catalog.Nodes) = %d, want %d", len(ev.Catalog.Nodes), defaultCatalogMaxEntries+1)
+	}
+	if !ev.OverviewDirty {
+		t.Fatalf("expected OverviewDirty = true when adding new top-level chapter")
+	}
+}
+
+func TestEvolveProgressiveCatalogErrorsWhenExplicitMaxEntriesDropsAllAdds(t *testing.T) {
+	dir := t.TempDir()
+	eng, err := engine.Open(context.Background(), dir)
+	if err != nil {
+		t.Fatalf("engine.Open: %v", err)
+	}
+	defer eng.Close()
+
+	files := []plan.File{
+		{Path: "README.md", Size: 500},
+		{Path: "internal/alpha/a.go", Size: 20000},
+		{Path: "internal/webui/server.go", Size: 20000},
+	}
+	base := plan.Build(plan.Inputs{Files: files})
+	existing := &observe.CatalogPlan{
+		Language: "zh-CN",
+		MaxDepth: 3,
+		Complete: true,
+		Nodes: []observe.CatalogNode{
+			{ID: "overview", Level: 0, Order: 1, Title: "项目总览", Kind: "overview"},
+			{ID: "alpha", Level: 0, Order: 2, Title: "Alpha", Kind: "module", Scope: []string{"/internal/alpha/"}},
+		},
+	}
+	drift := DetectCatalogDrift(existing, files, base)
+	comp := &fakeCatalogCompleter{
+		replies: func(_ int, _ string) string {
+			return `{"add":[{"parent_id":"","slug":"webui","title":"Web UI","kind":"module","scope":["/internal/webui/"],"read":["internal/webui/server.go"],"brief":"Document webui.","expandable":false}],"update_scope":[],"remove":[]}`
+		},
+	}
+
+	_, err = EvolveProgressiveCatalog(context.Background(), eng, existing, files, base, drift, comp, CatalogEvolutionOptions{
+		CatalogPlanOptions: CatalogPlanOptions{MaxDepth: 3, MaxEntries: 2, Language: "zh-CN"},
+		AllowRemovals:      true,
+	})
+	if err == nil || !strings.Contains(err.Error(), "entry limit") {
+		t.Fatalf("expected explicit MaxEntries cap error, got %v", err)
+	}
+}
+
+func TestRunEvolveCatalogImpliesProgressiveCatalog(t *testing.T) {
+	testenv.Isolate(t)
+	dir := sampleProject(t)
+	e := testenv.Open(t, dir)
+	ctx := context.Background()
+
+	st := observe.NewWorktreeStore(e.P.Home, filepath.Base(e.P.StateDir()))
+	if err := st.WriteCatalog(observe.CatalogPlan{
+		Language:   "en",
+		MaxDepth:   3,
+		BuiltDepth: 1,
+		Complete:   true,
+		Nodes: []observe.CatalogNode{
+			{ID: "overview", Level: 0, Order: 1, Title: "Project Overview", Kind: "overview", Read: []string{"README.md"}, Uses: []string{"core-services"}},
+			{ID: "core-services", Level: 0, Order: 2, Title: "Core Services", Kind: "module", Scope: []string{"/cmd/", "/internal/alpha/"}, Read: []string{"internal/alpha/alpha.go"}},
+		},
+	}); err != nil {
+		t.Fatalf("WriteCatalog: %v", err)
+	}
+	for _, spec := range []struct{ id, kind, title, src, scope string }{
+		{"overview", "overview", "Project Overview", "README.md", ""},
+		{"core-services", "module", "Core Services", "internal/alpha/alpha.go", "\nscope:\n  - /cmd/\n  - /internal/alpha/"},
+	} {
+		en, err := knowledge.Parse([]byte("---\nid: " + spec.id + "\nkind: " + spec.kind + "\ntitle: " + spec.title + "\nsummary: Existing.\nbasis: source" + spec.scope + "\n---\nSee `" + spec.src + ":1-2`.\n"))
+		if err != nil {
+			t.Fatalf("Parse %s: %v", spec.id, err)
+		}
+		if _, err := e.Submit(ctx, []*knowledge.Entry{en}, engine.SubmitOptions{}); err != nil {
+			t.Fatalf("Submit %s: %v", spec.id, err)
+		}
+	}
+
+	fm := newFakeModel(t)
+	fm.hook = func(_ int, _ string, _ string, msgs []map[string]any) (string, bool) {
+		for _, m := range msgs {
+			c, _ := m["content"].(string)
+			if strings.Contains(c, "Incrementally evolve the existing semantic Wiki catalog") {
+				return `{"add":[{"parent_id":"core-services","slug":"beta-subsystem","title":"Beta Subsystem","kind":"module","scope":["/internal/beta/"],"read":["internal/beta/beta.go"],"brief":"Document beta.","expandable":false}],"update_scope":[],"remove":[]}`, true
+			}
+		}
+		return "", false
+	}
+
+	// Pass EvolveCatalog: true without ProgressiveCatalog: true.
+	rep, err := Run(ctx, e, Options{
+		Executor:      modelExecutor(t, e, fm.srv.URL, llm.Budget{}),
+		Operation:     "update",
+		Actions:       map[string]bool{plan.ActionCreate: true, plan.ActionRefresh: true, plan.ActionExtend: true},
+		EvolveCatalog: true,
+	})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	got := statuses(rep)
+	if got["core-services/beta-subsystem"] != StatusPublished {
+		t.Fatalf("expected core-services/beta-subsystem published, got %v", got)
+	}
+	if e.Store.Exists("modules/beta") {
+		t.Fatalf("raw modules/beta must not be created when EvolveCatalog is set")
+	}
+}
+
+func TestRunPreservesCatalogEvolutionFailureNoteWhenNoTasks(t *testing.T) {
+	testenv.Isolate(t)
+	dir := sampleProject(t)
+	e := testenv.Open(t, dir)
+	ctx := context.Background()
+
+	st := observe.NewWorktreeStore(e.P.Home, filepath.Base(e.P.StateDir()))
+	if err := st.WriteCatalog(observe.CatalogPlan{
+		Language:   "en",
+		MaxDepth:   3,
+		BuiltDepth: 1,
+		Complete:   true,
+		Nodes: []observe.CatalogNode{
+			{ID: "overview", Level: 0, Order: 1, Title: "Project Overview", Kind: "overview", Read: []string{"README.md"}, Uses: []string{"core-services"}},
+			{ID: "core-services", Level: 0, Order: 2, Title: "Core Services", Kind: "module", Scope: []string{"/cmd/", "/internal/alpha/"}, Read: []string{"internal/alpha/alpha.go"}},
+		},
+	}); err != nil {
+		t.Fatalf("WriteCatalog: %v", err)
+	}
+	for _, spec := range []struct{ id, kind, title, src, scope string }{
+		{"overview", "overview", "Project Overview", "README.md", ""},
+		{"core-services", "module", "Core Services", "internal/alpha/alpha.go", "\nscope:\n  - /cmd/\n  - /internal/alpha/"},
+	} {
+		en, err := knowledge.Parse([]byte("---\nid: " + spec.id + "\nkind: " + spec.kind + "\ntitle: " + spec.title + "\nsummary: Existing.\nbasis: source" + spec.scope + "\n---\nSee `" + spec.src + ":1-2`.\n"))
+		if err != nil {
+			t.Fatalf("Parse %s: %v", spec.id, err)
+		}
+		if _, err := e.Submit(ctx, []*knowledge.Entry{en}, engine.SubmitOptions{}); err != nil {
+			t.Fatalf("Submit %s: %v", spec.id, err)
+		}
+	}
+
+	fm := newFakeModel(t)
+	fm.hook = func(_ int, _ string, _ string, msgs []map[string]any) (string, bool) {
+		for _, m := range msgs {
+			c, _ := m["content"].(string)
+			if strings.Contains(c, "Incrementally evolve the existing semantic Wiki catalog") {
+				return `not valid json at all`, true
+			}
+		}
+		return "", false
+	}
+
+	rep, err := Run(ctx, e, Options{
+		Executor:           modelExecutor(t, e, fm.srv.URL, llm.Budget{}),
+		Operation:          "update",
+		Actions:            map[string]bool{plan.ActionCreate: true, plan.ActionRefresh: true, plan.ActionExtend: true},
+		ProgressiveCatalog: true,
+		EvolveCatalog:      true,
+	})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(rep.Tasks) != 0 {
+		t.Fatalf("expected 0 tasks when evolution fails and existing docs are fresh, got %+v", rep.Tasks)
+	}
+	if !strings.Contains(rep.CatalogNote, "目录增量演进失败") {
+		t.Fatalf("rep.CatalogNote = %q, want catalog evolution failure", rep.CatalogNote)
+	}
+	snap, err := st.ReadProgress()
+	if err != nil || snap == nil {
+		t.Fatalf("ReadProgress: %v", err)
+	}
+	if snap.Message == "知识库已是最新" || !strings.Contains(snap.Message, "目录增量演进失败") {
+		t.Fatalf("progress message = %q, want catalog evolution failure preserved", snap.Message)
+	}
+}
+
+func TestRunPreservesCatalogNoteWhenStaleTasksAlsoRun(t *testing.T) {
+	testenv.Isolate(t)
+	dir := sampleProject(t)
+	e := testenv.Open(t, dir)
+	ctx := context.Background()
+
+	st := observe.NewWorktreeStore(e.P.Home, filepath.Base(e.P.StateDir()))
+	if err := st.WriteCatalog(observe.CatalogPlan{
+		Language:   "en",
+		MaxDepth:   3,
+		BuiltDepth: 1,
+		Complete:   true,
+		Nodes: []observe.CatalogNode{
+			{ID: "overview", Level: 0, Order: 1, Title: "Project Overview", Kind: "overview", Read: []string{"README.md"}, Uses: []string{"core-services"}},
+			{ID: "core-services", Level: 0, Order: 2, Title: "Core Services", Kind: "module", Scope: []string{"/cmd/", "/internal/alpha/"}, Read: []string{"internal/alpha/alpha.go"}},
+		},
+	}); err != nil {
+		t.Fatalf("WriteCatalog: %v", err)
+	}
+	for _, spec := range []struct{ id, kind, title, src, scope string }{
+		{"overview", "overview", "Project Overview", "README.md", ""},
+		{"core-services", "module", "Core Services", "internal/alpha/alpha.go", "\nscope:\n  - /cmd/\n  - /internal/alpha/"},
+	} {
+		en, err := knowledge.Parse([]byte("---\nid: " + spec.id + "\nkind: " + spec.kind + "\ntitle: " + spec.title + "\nsummary: Existing.\nbasis: source" + spec.scope + "\n---\nSee `" + spec.src + ":1-2`.\n"))
+		if err != nil {
+			t.Fatalf("Parse %s: %v", spec.id, err)
+		}
+		if _, err := e.Submit(ctx, []*knowledge.Entry{en}, engine.SubmitOptions{}); err != nil {
+			t.Fatalf("Submit %s: %v", spec.id, err)
+		}
+	}
+
+	fm := newFakeModel(t)
+	fm.hook = func(_ int, _ string, _ string, msgs []map[string]any) (string, bool) {
+		for _, m := range msgs {
+			c, _ := m["content"].(string)
+			if strings.Contains(c, "Incrementally evolve the existing semantic Wiki catalog") {
+				return `{"add":[],"update_scope":[],"remove":[]}`, true
+			}
+		}
+		return "", false
+	}
+
+	rep, err := Run(ctx, e, Options{
+		Executor:           modelExecutor(t, e, fm.srv.URL, llm.Budget{}),
+		Operation:          "update",
+		Actions:            map[string]bool{plan.ActionCreate: true, plan.ActionRefresh: true, plan.ActionExtend: true},
+		ProgressiveCatalog: true,
+		EvolveCatalog:      true,
+		ForceIDs:           []string{"core-services"},
+	})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !strings.Contains(rep.CatalogNote, "目录增量演进未产生目录变更") {
+		t.Fatalf("rep.CatalogNote = %q, want empty-patch evolution note", rep.CatalogNote)
+	}
+	snap, err := st.ReadProgress()
+	if err != nil || snap == nil {
+		t.Fatalf("ReadProgress: %v", err)
+	}
+	if !strings.Contains(snap.Message, "目录增量演进未产生目录变更") {
+		t.Fatalf("progress message = %q, want catalog evolution note preserved after stale refresh", snap.Message)
+	}
+}
+
+func TestRunAutoUpdatePathEvolvesFull48ChapterCatalog(t *testing.T) {
+	testenv.Isolate(t)
+	dir := sampleProject(t)
+	e := testenv.Open(t, dir)
+	ctx := context.Background()
+
+	nodes := make([]observe.CatalogNode, 0, defaultCatalogMaxEntries)
+	nodes = append(nodes, observe.CatalogNode{
+		ID: "overview", Level: 0, Order: 1, Title: "Project Overview", Kind: "overview", Read: []string{"README.md"},
+	})
+	nodes = append(nodes, observe.CatalogNode{
+		ID: "core-services", Level: 0, Order: 2, Title: "Core Services", Kind: "module", Scope: []string{"/cmd/", "/internal/alpha/"}, Read: []string{"internal/alpha/alpha.go"},
+	})
+	for i := 2; i < defaultCatalogMaxEntries; i++ {
+		id := fmt.Sprintf("core-services/part-%02d", i)
+		nodes = append(nodes, observe.CatalogNode{
+			ID:       id,
+			ParentID: "core-services",
+			Level:    1,
+			Order:    i + 1,
+			Title:    fmt.Sprintf("Part %02d", i),
+			Kind:     "module",
+			Scope:    []string{"/internal/alpha/"},
+			Read:     []string{"internal/alpha/alpha.go"},
+		})
+	}
+	st := observe.NewWorktreeStore(e.P.Home, filepath.Base(e.P.StateDir()))
+	if err := st.WriteCatalog(observe.CatalogPlan{
+		Language:   "en",
+		MaxDepth:   3,
+		BuiltDepth: 2,
+		Complete:   true,
+		Nodes:      nodes,
+	}); err != nil {
+		t.Fatalf("WriteCatalog: %v", err)
+	}
+	for _, n := range nodes {
+		src := "internal/alpha/alpha.go"
+		scopeBlock := "\nscope:\n  - /internal/alpha/"
+		if n.ID == "overview" {
+			src = "README.md"
+			scopeBlock = ""
+		} else if n.ID == "core-services" {
+			scopeBlock = "\nscope:\n  - /cmd/\n  - /internal/alpha/"
+		}
+		en, err := knowledge.Parse([]byte("---\nid: " + n.ID + "\nkind: " + n.Kind + "\ntitle: " + n.Title + "\nsummary: Existing.\nbasis: source" + scopeBlock + "\n---\nSee `" + src + ":1-2`.\n"))
+		if err != nil {
+			t.Fatalf("Parse %s: %v", n.ID, err)
+		}
+		if _, err := e.Submit(ctx, []*knowledge.Entry{en}, engine.SubmitOptions{}); err != nil {
+			t.Fatalf("Submit %s: %v", n.ID, err)
+		}
+	}
+
+	fm := newFakeModel(t)
+	fm.hook = func(_ int, _ string, _ string, msgs []map[string]any) (string, bool) {
+		for _, m := range msgs {
+			c, _ := m["content"].(string)
+			if strings.Contains(c, "Incrementally evolve the existing semantic Wiki catalog") {
+				return `{"add":[{"parent_id":"core-services","slug":"beta-ui","title":"Beta UI","kind":"module","scope":["/internal/beta/"],"read":["internal/beta/beta.go"],"brief":"Document beta.","expandable":false}],"update_scope":[],"remove":[]}`, true
+			}
+		}
+		return "", false
+	}
+
+	rep, err := Run(ctx, e, Options{
+		Executor:           modelExecutor(t, e, fm.srv.URL, llm.Budget{}),
+		Operation:          "auto-update",
+		Actions:            map[string]bool{plan.ActionCreate: true, plan.ActionRefresh: true, plan.ActionExtend: true},
+		ProgressiveCatalog: true,
+		EvolveCatalog:      true,
+		CreateOnlyEvolved:  true,
+	})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	got := statuses(rep)
+	if got["core-services/beta-ui"] != StatusPublished || len(got) != 1 {
+		t.Fatalf("expected only evolved chapter core-services/beta-ui published on 48-chapter catalog, got %v", got)
+	}
+	updatedCat, err := st.ReadCatalog()
+	if err != nil || updatedCat == nil || len(updatedCat.Nodes) != defaultCatalogMaxEntries+1 {
+		t.Fatalf("updated catalog len = %d (err=%v), want %d", len(updatedCat.Nodes), err, defaultCatalogMaxEntries+1)
 	}
 }
 

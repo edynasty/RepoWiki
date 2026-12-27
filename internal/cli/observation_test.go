@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/edynasty/RepoWiki/internal/generate"
 	"github.com/edynasty/RepoWiki/internal/testenv"
 )
 
@@ -74,5 +75,29 @@ func TestJSONLDryRunPublishesNonemptyPlanAndNoopFrame(t *testing.T) {
 		if tc.planned && frame.Plan[0].ID != "overview" {
 			t.Fatal(fmt.Sprint(frame.Plan))
 		}
+	}
+}
+
+func TestRenderRunIncludesCatalogNote(t *testing.T) {
+	var emptyOut bytes.Buffer
+	renderRun(&emptyOut, &generate.Report{
+		CatalogNote: "目录增量演进失败，继续更新已有章节：boom",
+	})
+	if !strings.Contains(emptyOut.String(), "catalog evolution note: 目录增量演进失败") {
+		t.Fatalf("empty run output missing catalog note: %q", emptyOut.String())
+	}
+
+	var nonEmptyOut bytes.Buffer
+	renderRun(&nonEmptyOut, &generate.Report{
+		Run:         "run-1",
+		Operation:   "update",
+		Executor:    "codex",
+		Planned:     1,
+		Published:   1,
+		Tasks:       []generate.TaskReport{{ID: "overview", Action: "refresh", Status: generate.StatusPublished}},
+		CatalogNote: "目录增量演进未产生目录变更（模型未返回可挂载的新增/扩展项）",
+	})
+	if !strings.Contains(nonEmptyOut.String(), "catalog evolution note: 目录增量演进未产生目录变更") {
+		t.Fatalf("non-empty run output missing catalog note: %q", nonEmptyOut.String())
 	}
 }

@@ -633,6 +633,9 @@ func runAutoOnce(ctx context.Context, env *Env, root string, seq int64, triggerE
 			return fail(err)
 		}
 		res.Run, res.Published, res.Failed, res.Stopped = rep.Run, rep.Published, rep.Failed+rep.Rejected, rep.Stopped
+		if rep.CatalogNote != "" {
+			fmt.Fprintf(env.Stdout, "auto update: catalog evolution note: %s\n", rep.CatalogNote)
+		}
 		if rep.Executor != "" {
 			res.Executor = rep.Executor
 		}

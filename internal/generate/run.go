@@ -163,6 +163,9 @@ type Report struct {
 	// BudgetNote explains honest metering limits when MaxTokens cannot be
 	// strictly enforced mid-task (external agent CLIs).
 	BudgetNote string `json:"budgetNote,omitempty"`
+	// CatalogNote records non-fatal catalog evolution warnings (such as
+	// evolution failure or an empty patch despite detected structural drift).
+	CatalogNote string `json:"catalogNote,omitempty"`
 	// Task outcome accounting: Planned == Published + Unchanged + Rejected + Failed + Skipped.
 	Planned   int `json:"planned"`
 	Published int `json:"published"`
@@ -291,10 +294,11 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 
 	catalogMeta := map[string]observe.CatalogNode{}
 	var activeCatalog *observe.CatalogPlan
+	var catalogNote string
 	allPlanned := append([]plan.Task(nil), p.Tasks...)
 	effectiveOnly := append([]string(nil), o.Only...)
 
-	if o.ProgressiveCatalog && !o.DryRun {
+	if (o.ProgressiveCatalog || o.EvolveCatalog || o.ReplanCatalog) && !o.DryRun {
 		maxDepth := o.CatalogMaxDepth
 		if maxDepth <= 0 {
 			maxDepth = defaultCatalogMaxDepth
@@ -497,6 +501,20 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 								progSnap.Finished = &now
 								_ = obsStore.WriteProgress(progSnap)
 								return nil, ctx.Err()
+							} else if evErr != nil {
+								catalogNote = fmt.Sprintf("目录增量演进失败，继续更新已有章节：%v", evErr)
+								progSnap.Message = catalogNote
+								_ = obsStore.WriteProgress(progSnap)
+								if o.Progress != nil {
+									o.Progress(catalogNote)
+								}
+							} else if evRes != nil {
+								catalogNote = "目录增量演进未产生目录变更（模型未返回可挂载的新增/扩展项）"
+								progSnap.Message = catalogNote
+								_ = obsStore.WriteProgress(progSnap)
+								if o.Progress != nil {
+									o.Progress(catalogNote)
+								}
 							}
 						}
 					} else if drift.HasChanges() && (o.EvolveCatalog || (o.Operation == "update" && o.Actions[plan.ActionCreate] && !o.NoEvolveCatalog)) {
@@ -541,10 +559,18 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 							_ = obsStore.WriteProgress(progSnap)
 							return nil, ctx.Err()
 						} else if evErr != nil {
-							progSnap.Message = fmt.Sprintf("目录增量演进失败，继续更新已有章节：%v", evErr)
+							catalogNote = fmt.Sprintf("目录增量演进失败，继续更新已有章节：%v", evErr)
+							progSnap.Message = catalogNote
 							_ = obsStore.WriteProgress(progSnap)
 							if o.Progress != nil {
-								o.Progress(progSnap.Message)
+								o.Progress(catalogNote)
+							}
+						} else if evRes != nil {
+							catalogNote = "目录增量演进未产生目录变更（模型未返回可挂载的新增/扩展项）"
+							progSnap.Message = catalogNote
+							_ = obsStore.WriteProgress(progSnap)
+							if o.Progress != nil {
+								o.Progress(catalogNote)
 							}
 						}
 					}
@@ -649,6 +675,7 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 		}
 		sort.SliceStable(allPlanned, func(i, j int) bool { return allPlanned[i].Phase < allPlanned[j].Phase })
 	}
+	rep.CatalogNote = catalogNote
 	selectOpts := o
 	selectOpts.Only = effectiveOnly
 	tasks := selectTasks(allPlanned, selectOpts)
@@ -666,6 +693,9 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 			progSnap.Active = false
 			progSnap.Stage = observe.StageCompleted
 			progSnap.Message = "知识库已是最新"
+			if catalogNote != "" {
+				progSnap.Message = catalogNote
+			}
 			progSnap.Finished = &now
 			_ = obsStore.WriteProgress(progSnap)
 		}
@@ -916,6 +946,9 @@ func Run(ctx context.Context, eng *engine.Engine, o Options) (*Report, error) {
 	finished := time.Now().UTC()
 	finalStage := observe.StageCompleted
 	finalMsg := "生成完成"
+	if rep.CatalogNote != "" {
+		finalMsg = rep.CatalogNote
+	}
 	switch {
 	case rep.Stopped == "interrupted":
 		finalStage = observe.StagePaused
