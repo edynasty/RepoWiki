@@ -7,6 +7,13 @@ RepoWiki is pre-1.0: minor versions may change behavior and on-disk formats.
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-27
+
+### Fixed
+
+- **Preserve `AutoEvolve: true` default when `sync-local.json` is absent (`internal/sync/config.go`)**: changed `LocalConfig.AutoEvolve` from `bool` to `*bool` (`omitempty`), matching `ExcludeLocally`, so repositories using `rwiki hooks install --mode auto` without a saved `sync-local.json` no longer overwrite the intended `AutoEvolve: true` default with `false`. Both `rwiki hook auto-update` and `rwiki sync` now automatically evolve saved progressive catalogs when new modules appear, while explicit `--auto-evolve=false` opt-out remains respected.
+- **Surface catalog evolution errors in run progress (`internal/generate/run.go`)**: log evolution failures to `progress.json` and progress callbacks instead of silently swallowing them while continuing to refresh existing entries.
+
 ## [0.4.1] - 2026-12-24
 
 ### Added
